@@ -58,6 +58,19 @@ pub fn edit(f: &mut Field, k: &Key) -> bool {
             if k.ctrl {
                 match k.raw {
                     22 => f.clear(), // ctrl+u
+                    // Ctrl+A — выделить всё (ввод заменит, стирание уберёт); Ctrl+C/X — копировать/вырезать выделенное
+                    K_A => f.select_all(),
+                    K_C => {
+                        if let Some(t) = f.selected() {
+                            crate::fm::copy_text(t);
+                        }
+                    }
+                    K_X => {
+                        if let Some(t) = f.selected().map(str::to_string) {
+                            crate::fm::copy_text(&t);
+                            f.clear();
+                        }
+                    }
                     K_V => {
                         if let Some(t) = crate::ui::paste() {
                             f.insert(&t);
@@ -351,6 +364,11 @@ impl Fm {
                 r.fresh = false;
                 edit(&mut r.f, k);
             }
+            // Ctrl+A при переименовании: всё имя вместе с расширением
+            _ if k.ctrl && k.raw == K_A => {
+                r.fresh = false;
+                r.f.select_all();
+            }
             Keysym::BackSpace | Keysym::Delete if r.fresh => {
                 let tail: String = r.f.text.chars().skip(r.f.cur).collect();
                 r.f.text = tail;
@@ -521,5 +539,33 @@ impl Fm {
         if let Some((Dlg::OpenWith { .. }, _)) = &self.dlg {
             self.refresh_open_list();
         }
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+
+    fn ctrl(raw: u32) -> Key {
+        Key { sym: Keysym::NoSymbol, raw, utf8: None, ctrl: true, shift: false, alt: false }
+    }
+
+    fn typed(s: &str) -> Key {
+        Key { sym: Keysym::NoSymbol, raw: 0, utf8: Some(s.into()), ctrl: false, shift: false, alt: false }
+    }
+
+    /// Ctrl+A в любом поле: выделяет всё, ввод заменяет, Backspace стирает целиком
+    #[test]
+    fn ctrl_a_selects_everything_and_typing_replaces_it() {
+        let mut f = Field::default();
+        f.set("report.txt");
+        assert!(edit(&mut f, &ctrl(K_A)));
+        assert_eq!(f.selected(), Some("report.txt"));
+        assert!(edit(&mut f, &typed("x")));
+        assert_eq!(f.text, "x");
+        f.set("abc");
+        edit(&mut f, &ctrl(K_A));
+        edit(&mut f, &Key { sym: Keysym::BackSpace, ..ctrl(0) });
+        assert_eq!(f.text, "");
     }
 }

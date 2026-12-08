@@ -222,7 +222,10 @@ pub(crate) fn rename_field(ui: &mut Ui, r: R, rn: &crate::fm::Rename) {
     let bw = ui.f.width(PX, &before);
     let shift = (bw - (inner.w - 8)).max(0);
     let y = inner.y + (inner.h - ui.f.line(PX)) / 2;
-    if rn.fresh {
+    if rn.f.all {
+        // Ctrl+A: выделено всё имя
+        ui.cv.fill(R::new(inner.x - shift, y - 1, ui.f.width(PX, text), ui.f.line(PX) + 2), t.blood);
+    } else if rn.fresh {
         // имя без расширения — «выделено»: набор заменит его
         let stem: String = text.chars().take(rn.f.cur).collect();
         let sw = ui.f.width(PX, &stem);
