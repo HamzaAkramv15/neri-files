@@ -53,6 +53,8 @@ pub(crate) fn pane(ui: &mut Ui, fm: &Fm, pi: usize, r: R) {
         Mode::List => (((scroll - g.top) / g.ch).max(0) as usize, ((scroll + r.h) / g.ch + 2) as usize),
     };
     let reveal_ms = fm.look.dur(150.0);
+    // поле переименования рисуется последним, поверх соседей: в сетке оно шире клетки
+    let mut rename_at: Option<R> = None;
     for i in first..last.min(v.items.len()) {
         let e = &v.all[v.items[i]];
         let mut ir = item_rect(mode, &g, i);
@@ -64,6 +66,9 @@ pub(crate) fn pane(ui: &mut Ui, fm: &Fm, pi: usize, r: R) {
         let is_cur = v.cur == Some(i) && active;
         let hov = ui.hover(ir) && fm.menu.is_none();
         let renaming = v.rename.as_ref().filter(|rn| rn.path == e.path);
+        if renaming.is_some() {
+            rename_at = Some(ir);
+        }
         let is_cut = cut.contains(&e.path);
         let drop = matches!(fm.drop_hint, Some((p, Some(k))) if p == pi && k == i);
         match mode {
@@ -93,6 +98,10 @@ pub(crate) fn pane(ui: &mut Ui, fm: &Fm, pi: usize, r: R) {
                 ui.anim = true;
             }
         }
+    }
+    if let (Some(ir), Some(rn)) = (rename_at, v.rename.as_ref()) {
+        let fr = rename_rect(ui, mode, ir, body, 16 * fm.cfg.icon_u(), &rn.f.text);
+        rename_field(ui, fr, rn, mode == Mode::Grid);
     }
     // резиновая рамка
     if let Some((x0, y0, x1, y1)) = v.band {
@@ -200,8 +209,8 @@ pub(crate) fn grid_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, sel: bool, c
         }
     }
     let lr = R::new(r.x + 6, iy + icon + 6, r.w - 12, r.h - icon - 16);
-    if let Some(rn) = rn {
-        rename_field(ui, R::new(r.x + 2, lr.y - 2, r.w - 4, 24), rn);
+    if rn.is_some() {
+        // поле рисует pane() поверх всего (rename_rect)
         return;
     }
     let lh = ui.f.line(PX) + 1;
@@ -212,28 +221,51 @@ pub(crate) fn grid_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, sel: bool, c
     }
 }
 
-pub(crate) fn rename_field(ui: &mut Ui, r: R, rn: &crate::fm::Rename) {
+/// где поле переименования: в списке — на месте имени; в сетке — под значком, по ширине имени
+/// (не уже клетки, не шире области), по центру клетки и внутри области
+pub(crate) fn rename_rect(ui: &mut Ui, mode: Mode, ir: R, body: R, icon: i32, text: &str) -> R {
+    match mode {
+        Mode::List => {
+            let cols = list_cols(ir);
+            R::new(cols.name.0 + 22, ir.y + 1, cols.name.1 - 22, ir.h - 2)
+        }
+        Mode::Grid => {
+            let w = (ui.f.width(PX, text) + 32).max(ir.w - 4).min(body.w - 8);
+            let x = (ir.x + ir.w / 2 - w / 2).clamp(body.x + 4, body.right() - 4 - w);
+            // на месте подписи (grid_item: значок с y + 8, подпись на 6 ниже него): поле на 6 выше её верха
+            R::new(x, ir.y + 8 + icon, w, ui.f.line(PX) + 12)
+        }
+    }
+}
+
+/// поле переименования — того же вида, что любое поле ввода (nemo-px Ui::field): рамка акцента, подложка
+/// поля, выделение цветом выделения; выделено имя без расширения (fresh) или всё (Ctrl+A)
+pub(crate) fn rename_field(ui: &mut Ui, r: R, rn: &crate::fm::Rename, center: bool) {
     let t = ui.t;
     ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.red).shadow(2));
-    let inner = R::new(r.x + 6, r.y, r.w - 12, r.h);
+    let inner = R::new(r.x + 8, r.y, r.w - 16, r.h);
     ui.cv.push_clip(inner);
     let text = &rn.f.text;
     let before: String = text.chars().take(rn.f.cur).collect();
     let bw = ui.f.width(PX, &before);
-    let shift = (bw - (inner.w - 8)).max(0);
+    let tw = ui.f.width(PX, text);
+    let shift = (bw - (inner.w - 10)).max(0);
+    // в сетке короткое имя — по центру, как подпись под значком; в списке и длинное — от левого края с прокруткой
+    let x = if center && tw + 10 < inner.w { inner.x + (inner.w - tw) / 2 } else { inner.x - shift };
     let y = inner.y + (inner.h - ui.f.line(PX)) / 2;
-    if rn.f.all {
-        // Ctrl+A: выделено всё имя
-        ui.cv.fill(R::new(inner.x - shift, y - 1, ui.f.width(PX, text), ui.f.line(PX) + 2), t.blood);
-    } else if rn.fresh {
-        // имя без расширения — «выделено»: набор заменит его
-        let stem: String = text.chars().take(rn.f.cur).collect();
-        let sw = ui.f.width(PX, &stem);
-        ui.cv.fill(R::new(inner.x - shift, y - 1, sw, ui.f.line(PX) + 2), t.blood);
+    let sel_chars = if rn.f.all { text.chars().count() } else if rn.fresh { rn.f.cur } else { 0 };
+    if sel_chars > 0 {
+        let sel: String = text.chars().take(sel_chars).collect();
+        let sw = ui.f.width(PX, &sel);
+        ui.cv.fill(R::new(x - 1, y - 1, sw + 2, ui.f.line(PX) + 2), t.selection);
+        ui.cv.text(ui.f, PX, x, y, &sel, t.text_hi);
+        let rest: String = text.chars().skip(sel_chars).collect();
+        ui.cv.text(ui.f, PX, x + sw, y, &rest, t.text);
+    } else {
+        ui.cv.text(ui.f, PX, x, y, text, t.text);
     }
-    ui.cv.text(ui.f, PX, inner.x - shift, y, text, t.text);
     if ui.blink {
-        ui.cv.fill(R::new(inner.x - shift + bw, y, 2, ui.f.line(PX)), t.ember);
+        ui.cv.fill(R::new(x + bw, y, 2, ui.f.line(PX)), t.ember);
     }
     ui.cv.pop_clip();
     ui.zone(r, Act::Block, Cur::Text);
@@ -298,8 +330,8 @@ pub(crate) fn list_item(ui: &mut Ui, _fm: &Fm, e: &fsx::Entry, r: R, i: usize, s
     picons::draw(&mut ui.cv, &t, mime::kind(e.mime), sp, cols.name.0 + 4, r.y + (r.h - 16) / 2, 1, picons::Look { dim, link: e.link, selected: sel });
     let c = if sel { t.text_hi } else if dim { t.text_dim } else { t.text };
     let nr = R::new(cols.name.0 + 28, r.y, cols.name.1 - 32, r.h);
-    if let Some(rn) = rn {
-        rename_field(ui, R::new(nr.x - 6, r.y, nr.w + 6, r.h), rn);
+    if rn.is_some() {
+        // поле рисует pane() поверх всего (rename_rect)
     } else {
         let shown = match (&e.place, &e.orig) {
             (Some(p), _) => format!("{}  ", e.name).to_string() + &fsx::pretty(p),

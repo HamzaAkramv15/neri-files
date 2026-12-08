@@ -11,7 +11,7 @@ use crate::icons::Icons;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const TARGETS: &[&str] = &["grid", "list", "split", "info", "menu", "menu-bg", "main-menu", "props", "settings", "new-folder", "conflict", "open-with", "pick-save", "pick-open", "trash", "rename", "batch", "filter", "archive", "storage", "empty", "icons", "server", "places", "drag", "unlock"];
+const TARGETS: &[&str] = &["grid", "list", "split", "info", "menu", "menu-bg", "main-menu", "props", "settings", "new-folder", "conflict", "open-with", "pick-save", "pick-open", "trash", "rename", "rename-grid", "batch", "filter", "archive", "storage", "empty", "icons", "server", "places", "drag", "unlock"];
 
 fn fixture(root: &Path) {
     let _ = std::fs::remove_dir_all(root);
@@ -215,7 +215,7 @@ pub fn run(args: &[String]) -> i32 {
                 let cfg = fm.cfg.clone();
                 crate::fm::refilter(fm.vm(), &cfg, None);
             }
-            "rename" => {
+            "rename" | "rename-grid" => {
                 pick_cur(&mut fm, "notes.txt");
                 fm.start_rename();
             }
