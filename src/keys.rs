@@ -45,48 +45,16 @@ impl Key {
     }
 }
 
-/// правка однострочного поля; true — клавиша поглощена
+/// правка однострочного поля; true — клавиша поглощена. Правка одна на все программы Neri: neri_px::ui::Field::key
+/// (Ctrl+A/C/X/V, слова, выделение Shift, отмена; по положению клавиши, так что и в русской раскладке); здесь остался
+/// только Ctrl+U — стереть всё, как в терминале
 pub fn edit(f: &mut Field, k: &Key) -> bool {
-    match k.sym {
-        Keysym::BackSpace => f.backspace(k.ctrl),
-        Keysym::Delete => f.delete(),
-        Keysym::Left => f.left(),
-        Keysym::Right => f.right(),
-        Keysym::Home => f.home(),
-        Keysym::End => f.end(),
-        _ => {
-            if k.ctrl {
-                match k.raw {
-                    22 => f.clear(), // ctrl+u
-                    // Ctrl+A — выделить всё (ввод заменит, стирание уберёт); Ctrl+C/X — копировать/вырезать выделенное
-                    K_A => f.select_all(),
-                    K_C => {
-                        if let Some(t) = f.selected() {
-                            crate::fm::copy_text(t);
-                        }
-                    }
-                    K_X => {
-                        if let Some(t) = f.selected().map(str::to_string) {
-                            crate::fm::copy_text(&t);
-                            f.clear();
-                        }
-                    }
-                    K_V => {
-                        if let Some(t) = crate::ui::paste() {
-                            f.insert(&t);
-                        }
-                    }
-                    _ => return false,
-                }
-                return true;
-            }
-            match k.printable() {
-                Some(s) => f.insert(s),
-                None => return false,
-            }
-        }
+    if k.ctrl && k.raw == 22 {
+        f.clear();
+        return true;
     }
-    true
+    let key = neri_px::ui::KeyIn { sym: k.sym.raw(), code: k.raw, text: k.utf8.as_deref(), ctrl: k.ctrl, shift: k.shift, alt: k.alt };
+    f.key(&key) != neri_px::ui::Edited::No
 }
 
 fn expand(s: &str) -> PathBuf {
@@ -567,5 +535,27 @@ mod field_tests {
         edit(&mut f, &ctrl(K_A));
         edit(&mut f, &Key { sym: Keysym::BackSpace, ..ctrl(0) });
         assert_eq!(f.text, "");
+    }
+
+    fn sym(k: Keysym, ctrl: bool, shift: bool) -> Key {
+        Key { sym: k, raw: 0, utf8: None, ctrl, shift, alt: false }
+    }
+
+    /// the shared field: Ctrl+Backspace takes a word, Ctrl+Z brings it back, typing over «select all» replaces it, Ctrl+U clears
+    #[test]
+    fn the_shared_field_does_words_and_undo() {
+        let mut f = Field::default();
+        f.set("holiday photos 2026");
+        assert!(edit(&mut f, &sym(Keysym::BackSpace, true, false)));
+        assert_eq!(f.text, "holiday photos ");
+        assert!(edit(&mut f, &Key { sym: Keysym::z, ..ctrl(44) }), "Ctrl+Z");
+        assert_eq!(f.text, "holiday photos 2026", "the word is back");
+        edit(&mut f, &ctrl(K_A));
+        assert!(edit(&mut f, &typed("X")));
+        assert_eq!(f.text, "X");
+        assert!(edit(&mut f, &Key { raw: 22, ..ctrl(22) }), "Ctrl+U");
+        assert_eq!(f.text, "");
+        assert!(!edit(&mut f, &sym(Keysym::Escape, false, false)), "Esc is not the field's");
+        assert!(!edit(&mut f, &sym(Keysym::Return, false, false)), "Enter is not the field's");
     }
 }
