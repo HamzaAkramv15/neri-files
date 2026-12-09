@@ -125,7 +125,7 @@ impl Sort {
     }
 }
 
-/// «естественное» сравнение: file2 < file10 (nemo-px)
+/// «естественное» сравнение: file2 < file10 (neri-px)
 pub use crate::paths::natural;
 
 pub fn sort(v: &mut [Entry], by: Sort, desc: bool, dirs_first: bool) {
@@ -293,7 +293,7 @@ pub fn free_name(dir: &Path, name: &str) -> PathBuf {
     p
 }
 
-/// путь «~/…» для показа (nemo-px)
+/// путь «~/…» для показа (neri-px)
 pub use crate::paths::pretty;
 
 /// размер каталога целиком (файлы, папки) — для свойств, в отдельной нити
@@ -324,7 +324,7 @@ mod tests {
     use super::*;
 
     fn dir_with(names: &[&str]) -> PathBuf {
-        let dir = nemo_px::paths::private_tmp("fsx-test").expect("tmp");
+        let dir = neri_px::paths::private_tmp("fsx-test").expect("tmp");
         for n in names {
             std::fs::write(dir.join(n), b"x").unwrap();
         }

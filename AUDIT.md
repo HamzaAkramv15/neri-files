@@ -1,4 +1,4 @@
-# Nemo Files — audit, 2026-11-18
+# Neri Files — audit, 2026-11-18
 
 Read: `ops.rs` (copy, move, delete, trash, restore, link, extract, compress), `trash.rs`, `fsx.rs` naming helpers.
 Read for risks only (not line by line): the undo code, rename, and a scan of every file for `unwrap`/`expect` in non-test code (all in start-up

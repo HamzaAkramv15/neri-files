@@ -149,7 +149,7 @@ fn into_itself(src: &Path, dst: &Path) -> bool {
 /// скрытое временное имя рядом с настоящим (та же папка — значит, тот же диск, и rename атомарен)
 fn temp_name(dir: &Path, name: &str) -> PathBuf {
     let stem: String = name.chars().take(120).collect();
-    dir.join(format!(".{stem}.nemo-part-{}", std::process::id()))
+    dir.join(format!(".{stem}.neri-part-{}", std::process::id()))
 }
 
 /// довести замену: целая копия встаёт на место старого файла одним rename; иначе временное убирается,
@@ -160,7 +160,7 @@ fn settle(c: &mut Ctx, swap: Option<(PathBuf, PathBuf)>, ok: bool, d: &Path) -> 
         // замена не стирает старый файл: он уходит в корзину и его можно вернуть. Корзины на этом диске нет (телефон,
         // сеть) — заменяем, как человек и выбрал в окне; корзина есть, но не приняла файл — не заменяем вовсе
         if std::fs::symlink_metadata(&fin).is_ok() {
-            if let Err(nemo_px::trash::PutErr::Io(e)) = nemo_px::trash::put(&fin) {
+            if let Err(neri_px::trash::PutErr::Io(e)) = neri_px::trash::put(&fin) {
                 c.errors.push(format!("{}: {}", fin.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), crate::tf!("прежний файл не удалось убрать в корзину, замены нет: {}", "the old file could not go to the trash, not replaced: {}", "o arquivo antigo não foi para a lixeira, não substituído: {}", crate::fsx::err_text(&e))));
                 let _ = std::fs::remove_file(&tmp);
                 return fin;
@@ -469,12 +469,12 @@ mod tests {
 
     #[test]
     fn copies_by_kernel_and_by_hand() {
-        let dir = nemo_px::paths::private_tmp("ops-test").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-test").expect("tmp");
         let big: Vec<u8> = (0..(40u32 << 20) / 4).flat_map(|i| i.to_le_bytes()).collect();
         let cases: Vec<(PathBuf, Vec<u8>)> = vec![
             (dir.join("big"), big),
             (dir.join("empty"), vec![]),
-            (dir.join("small"), b"nemo".to_vec()),
+            (dir.join("small"), b"neri".to_vec()),
         ];
         let send = |_: Ev| {};
         for (p, data) in &cases {
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn a_folder_cannot_go_into_itself_even_through_a_link() {
-        let dir = nemo_px::paths::private_tmp("ops-self").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-self").expect("tmp");
         let a = dir.join("a");
         std::fs::create_dir_all(a.join("sub")).unwrap();
         let link = dir.join("link");
@@ -516,7 +516,7 @@ mod tests {
     #[test]
     fn copy_tree_keeps_structure_links_and_modes() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = nemo_px::paths::private_tmp("ops-tree").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-tree").expect("tmp");
         let src = dir.join("src");
         std::fs::create_dir_all(src.join("d/e")).unwrap();
         std::fs::write(src.join("d/e/f.txt"), b"hello").unwrap();
@@ -538,7 +538,7 @@ mod tests {
     /// замена файла: пока копия не целая, старый на месте; целая встаёт одним rename, временных следов нет
     #[test]
     fn replacing_a_file_never_loses_the_old_one() {
-        let dir = nemo_px::paths::private_tmp("ops-swap").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-swap").expect("tmp");
         let (a, b) = (dir.join("a"), dir.join("b"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();
@@ -573,11 +573,11 @@ mod tests {
     /// замена файла файлом: прежний уходит в корзину и лежит там целым, новый встаёт на его место
     #[test]
     fn a_replaced_file_goes_to_the_trash_whole() {
-        let dir = nemo_px::paths::private_tmp("ops-replace").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-replace").expect("tmp");
         // своя корзина: XDG_DATA_HOME на время проверки (другие проверки этого крейта не читают корзину)
         let old_home = std::env::var_os("XDG_DATA_HOME");
         std::env::set_var("XDG_DATA_HOME", dir.join("share"));
-        let (fin, tmp) = (dir.join("doc.txt"), dir.join(".doc.txt.nemo-part-1"));
+        let (fin, tmp) = (dir.join("doc.txt"), dir.join(".doc.txt.neri-part-1"));
         std::fs::write(&fin, "old contents").unwrap();
         std::fs::write(&tmp, "new contents").unwrap();
         let send = |_: Ev| {};
@@ -599,7 +599,7 @@ mod tests {
     /// пауза останавливает копирование между кусками, снятие — продолжает, отмена будит даже стоящее на паузе
     #[test]
     fn a_paused_copy_stands_still_and_goes_on_when_resumed() {
-        let dir = nemo_px::paths::private_tmp("ops-pause").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-pause").expect("tmp");
         let src = dir.join("big");
         let dst = dir.join("copy");
         std::fs::write(&src, vec![7u8; 200 << 20]).unwrap();
@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn cancel_wakes_a_paused_copy_and_removes_the_half_file() {
-        let dir = nemo_px::paths::private_tmp("ops-pause-cancel").expect("tmp");
+        let dir = neri_px::paths::private_tmp("ops-pause-cancel").expect("tmp");
         let src = dir.join("big");
         let dst = dir.join("copy");
         std::fs::write(&src, vec![1u8; 64 << 20]).unwrap();

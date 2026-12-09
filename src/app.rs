@@ -75,8 +75,8 @@ pub struct App {
     pub(crate) qh: QueueHandle<App>,
     pub(crate) handle: LoopHandle<'static, App>,
     pub(crate) tx: Sender<Ev>,
-    /// the controls of the last frame for the screen reader (nemo_px::a11y_bridge)
-    pub(crate) reader: nemo_px::a11y_bridge::Reader,
+    /// the controls of the last frame for the screen reader (neri_px::a11y_bridge)
+    pub(crate) reader: neri_px::a11y_bridge::Reader,
     pub(crate) registry: RegistryState,
     pub(crate) seat: SeatState,
     pub(crate) outputs: OutputState,
@@ -116,8 +116,8 @@ pub struct App {
     pub(crate) ring: Vec<Slot>,
     pub(crate) ring_need: usize,
     pub(crate) last_draw: Instant,
-    /// копилка шагов колеса и тачпада (nemo_px::wheel)
-    pub(crate) wheel: nemo_px::wheel::Steps,
+    /// копилка шагов колеса и тачпада (neri_px::wheel)
+    pub(crate) wheel: neri_px::wheel::Steps,
     pub(crate) trimmed: bool,
     pub(crate) w: i32,
     pub(crate) h: i32,
@@ -142,12 +142,12 @@ pub struct App {
 }
 
 type ZoneA = Zone<Act>;
-use nemo_px::ui::Zone;
+use neri_px::ui::Zone;
 
 pub fn run(fm_init: impl FnOnce(Option<calloop::channel::Sender<Msg>>) -> Fm) -> Fm {
     // из TTY или по ssh: понятная строка вместо паники
     let Ok(conn) = Connection::connect_to_env() else {
-        eprintln!("nemo-files: no Wayland display (start it inside niri, or set WAYLAND_DISPLAY)");
+        eprintln!("neri-files: no Wayland display (start it inside niri, or set WAYLAND_DISPLAY)");
         std::process::exit(1);
     };
     let (globals, mut queue) = registry_queue_init::<App>(&conn).expect("wayland registry");
@@ -179,7 +179,7 @@ pub fn run(fm_init: impl FnOnce(Option<calloop::channel::Sender<Msg>>) -> Fm) ->
     let surface = compositor.create_surface(&qh);
     let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
     let pick = fm.pick.is_some();
-    window.set_app_id(if pick { "nemo-files-pick" } else { "nemo-files" });
+    window.set_app_id(if pick { "neri-files-pick" } else { "neri-files" });
     window.set_title(fm.title());
     window.set_min_size(Some((480, 320)));
     window.commit();
@@ -384,7 +384,7 @@ impl App {
         match e {
             // a press from the screen reader is a click on the control under the centre of that node
             Ev::A11y(i, press) => {
-                let hit = self.reader.node(i).and_then(|n| nemo_px::a11y::zone_for(&self.zones, n).map(|z| (z.act.clone(), n.rect)));
+                let hit = self.reader.node(i).and_then(|n| neri_px::a11y::zone_for(&self.zones, n).map(|z| (z.act.clone(), n.rect)));
                 if let (true, Some((act, r))) = (press, hit) {
                     self.on_click(act, 0x110, (r.x + r.w / 2) as f64, (r.y + r.h / 2) as f64, false);
                     self.after_input();
@@ -580,7 +580,7 @@ impl App {
         let scrolling = self.step_scroll();
         let (w, h) = (self.w, self.h);
         // HiDPI: буфер в физических пикселях, холст логический, увеличение ближайшим соседом
-        let (pw, ph) = if self.hidpi.is_none() || self.scale == 1.0 { (w, h) } else { nemo_px::gfx::phys(w, h, self.scale) };
+        let (pw, ph) = if self.hidpi.is_none() || self.scale == 1.0 { (w, h) } else { neri_px::gfx::phys(w, h, self.scale) };
         let up = (pw, ph) != (w, h);
         let need = (pw * ph * 4) as usize;
         if self.pool.is_none() || self.ring_need != need {
@@ -640,7 +640,7 @@ impl App {
             });
         }
         if up {
-            nemo_px::gfx::upscale(&scratch, w, h, unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }, pw, ph);
+            neri_px::gfx::upscale(&scratch, w, h, unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }, pw, ph);
         }
         self.scratch = scratch;
         let surf = self.window.wl_surface().clone();

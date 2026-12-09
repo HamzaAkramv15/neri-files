@@ -58,7 +58,7 @@ mod tests {
 
     #[test]
     fn the_heaviest_comes_first_and_folders_are_counted_whole() {
-        let d = nemo_px::paths::private_tmp("storage-test").unwrap();
+        let d = neri_px::paths::private_tmp("storage-test").unwrap();
         std::fs::write(d.join("small.txt"), vec![0u8; 10]).unwrap();
         std::fs::write(d.join("big.bin"), vec![0u8; 5000]).unwrap();
         std::fs::create_dir_all(d.join("folder/inner")).unwrap();
@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn a_stopped_scan_does_not_report_a_finished_list() {
-        let d = nemo_px::paths::private_tmp("storage-stop").unwrap();
+        let d = neri_px::paths::private_tmp("storage-stop").unwrap();
         std::fs::write(d.join("a"), "x").unwrap();
         let stop = AtomicBool::new(true);
         let mut called = false;

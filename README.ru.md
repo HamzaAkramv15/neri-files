@@ -1,15 +1,15 @@
-# nemo-files
+# neri-files
 
 [English](README.md) · Русский
 
 Файловый менеджер для Wayland, который заодно диалог выбора файлов для всех программ. Свой рендер,
 без тулкитов: один бинарь в несколько мегабайт, около десятка мегабайт памяти, открывается мгновенно. Часть рабочего
-стола [Nemo](https://github.com/HamzaAkramv15/nemo), которая работает и сама по себе в любом
-Wayland-композиторе (niri, Hyprland, Sway, river, KDE, GNOME): шелл nemo не нужен.
+стола [Neri](https://github.com/HamzaAkramv15/neri), которая работает и сама по себе в любом
+Wayland-композиторе (niri, Hyprland, Sway, river, KDE, GNOME): шелл neri не нужен.
 
-| нейтральный вид (`plain`) | пиксельный вид (`nemo`) |
+| нейтральный вид (`plain`) | пиксельный вид (`neri`) |
 |---|---|
-| ![nemo-files в нейтральном виде](.github/assets/plain.png) | ![nemo-files в пиксельном виде](.github/assets/pixel.png) |
+| ![neri-files в нейтральном виде](.github/assets/plain.png) | ![neri-files в пиксельном виде](.github/assets/pixel.png) |
 
 ## Что умеет
 
@@ -26,9 +26,9 @@ Wayland-композиторе (niri, Hyprland, Sway, river, KDE, GNOME): шел
 **Один файл** (x86_64, glibc 2.34 или новее: любой дистрибутив последних лет):
 
 ```sh
-curl -LO https://github.com/HamzaAkramv15/nemo/releases/latest/download/nemo-files
-chmod +x nemo-files
-./nemo-files install
+curl -LO https://github.com/HamzaAkramv15/neri/releases/latest/download/neri-files
+chmod +x neri-files
+./neri-files install
 ```
 
 Без Rust и root. `install` спросит язык, вид (нейтральный или пиксельный) и три вещи (открывать
@@ -39,26 +39,26 @@ chmod +x nemo-files
 **Из исходников** (Rust 1.89 или новее):
 
 ```sh
-git clone https://github.com/HamzaAkramv15/nemo-files
-cd nemo-files
+git clone https://github.com/HamzaAkramv15/neri-files
+cd neri-files
 cargo build --release --locked
-target/release/nemo-files install
+target/release/neri-files install
 ```
 
-Библиотека рисования nemo-px приходит при сборке из репозитория
-[Nemo](https://github.com/HamzaAkramv15/nemo) по тегу, который назван в `Cargo.toml`.
+Библиотека рисования neri-px приходит при сборке из репозитория
+[Neri](https://github.com/HamzaAkramv15/neri) по тегу, который назван в `Cargo.toml`.
 
-`nemo-files deps` — что берётся из системы: wayland и libxkbcommon; по желанию ffmpegthumbnailer
+`neri-files deps` — что берётся из системы: wayland и libxkbcommon; по желанию ffmpegthumbnailer
 (миниатюры видео), libarchive (`bsdtar`, архивы), udisks2 и gvfs (диски, телефоны, сеть).
-`nemo-files uninstall` убирает всё обратно.
+`neri-files uninstall` убирает всё обратно.
 
 ## Как пользоваться
 
 ```sh
-nemo-files [ПАПКА…]               # окно, по вкладке на папку
-nemo-files --pick open|save|dir   # диалог для скриптов: выбранные пути в stdout, по строке
-nemo-files --props ФАЙЛ…          # свойства файлов
-nemo-files shot -o ПАПКА          # окно в PNG без Wayland (для тем и сообщений об ошибках)
+neri-files [ПАПКА…]               # окно, по вкладке на папку
+neri-files --pick open|save|dir   # диалог для скриптов: выбранные пути в stdout, по строке
+neri-files --props ФАЙЛ…          # свойства файлов
+neri-files shot -o ПАПКА          # окно в PNG без Wayland (для тем и сообщений об ошибках)
 ```
 
 `--pick` принимает ещё `--multiple`, `--title T`, `--name ИМЯ`, `--folder ПАПКА` и
@@ -68,7 +68,7 @@ nemo-files shot -o ПАПКА          # окно в PNG без Wayland (для 
 `[preferred]` файла `~/.config/xdg-desktop-portal/portals.conf` (или `<рабочий стол>-portals.conf`):
 
 ```ini
-org.freedesktop.impl.portal.FileChooser=nemo;gtk;
+org.freedesktop.impl.portal.FileChooser=neri;gtk;
 ```
 
 | Клавиши | |
@@ -82,11 +82,11 @@ org.freedesktop.impl.portal.FileChooser=nemo;gtk;
 | Ctrl+1, Ctrl+2, Ctrl+= и Ctrl+- | сетка, список, значки крупнее и мельче |
 | F4, F5, F9, F11 | терминал здесь, обновить, боковая панель, сведения |
 | Backspace, Alt+стрелки | наверх, назад и вперёд |
-| Пробел | быстрый просмотр: картинка открывается в nemo-view (стрелки листают картинки папки) |
+| Пробел | быстрый просмотр: картинка открывается в neri-view (стрелки листают картинки папки) |
 
 ## Настройки
 
-`~/.config/nemo/files.json`: программа пишет его сама по ходу дела; можно править руками, он
+`~/.config/neri/files.json`: программа пишет его сама по ходу дела; можно править руками, он
 читается при следующем запуске.
 
 | Ключ | По умолчанию | Что |
@@ -111,12 +111,12 @@ org.freedesktop.impl.portal.FileChooser=nemo;gtk;
 
 | Файл | Что |
 |---|---|
-| `~/.config/nemo/style.json` | вид всех программ nemo: тема пишется один раз, все её берут |
-| `~/.config/nemo/style.files.json` | чем nemo-files отличается (только эти ключи) |
+| `~/.config/neri/style.json` | вид всех программ neri: тема пишется один раз, все её берут |
+| `~/.config/neri/style.files.json` | чем neri-files отличается (только эти ключи) |
 
 | Ключ | Значения |
 |---|---|
-| `preset` | `plain` (нейтральный) или `nemo` (пиксель-арт: целые пиксели, углы с вырезом, шрифт Tiny5 внутри бинаря) |
+| `preset` | `plain` (нейтральный) или `neri` (пиксель-арт: целые пиксели, углы с вырезом, шрифт Tiny5 внутри бинаря) |
 | `palette`, `accent` | `blood`, `ash`, `sakura`, `amber`, `venom`, `ice`, `dusk`; или любой `#rrggbb`: остальная палитра строится от него |
 | `light` | `true` или `false`; нет ключа — как в системе |
 | `corners`, `radius` | `notch`, `round` или `square`; радиус в пикселях |
@@ -142,8 +142,8 @@ org.freedesktop.impl.portal.FileChooser=nemo;gtk;
 }
 ```
 
-…или пиксельный вид любого цвета: `{ "preset": "nemo", "accent": "#d65d0e" }`. В рабочем столе
-nemo `style.json` пишет сам шелл (настройки → вид); `style.files.json` всё равно главнее.
+…или пиксельный вид любого цвета: `{ "preset": "neri", "accent": "#d65d0e" }`. В рабочем столе
+neri `style.json` пишет сам шелл (настройки → вид); `style.files.json` всё равно главнее.
 
 ## Лицензия
 

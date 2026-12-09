@@ -1,4 +1,4 @@
-// Настройки файлового менеджера: ~/.config/nemo/files.json (вид и язык — style.json).
+// Настройки файлового менеджера: ~/.config/neri/files.json (вид и язык — style.json).
 
 use serde::{Deserialize, Serialize};
 

@@ -182,7 +182,7 @@ pub fn preview(items: &[(PathBuf, bool)], r: &Rule) -> (Vec<String>, Vec<String>
 /// Err — что не вышло, всё уже возвращено
 pub fn apply(dir: &Path, old: &[String], new: &[String], rename: &dyn Fn(&Path, &Path) -> io::Result<()>) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let changed: Vec<usize> = (0..old.len()).filter(|&i| old[i] != new[i]).collect();
-    let tmp = |i: usize| dir.join(format!(".nemo-rename-{}-{i}", std::process::id()));
+    let tmp = |i: usize| dir.join(format!(".neri-rename-{}-{i}", std::process::id()));
     let mut moved: Vec<usize> = vec![];
     // шаг 1: все меняемые уходят на временные имена: так ничто не наступает на чужое имя
     for &i in &changed {
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn two_files_can_swap_names_and_the_contents_follow() {
-        let d = nemo_px::paths::private_tmp("batch-swap").unwrap();
+        let d = neri_px::paths::private_tmp("batch-swap").unwrap();
         files(&d, &["a.txt", "b.txt"]);
         let old = ["a.txt", "b.txt"].map(String::from).to_vec();
         let new = ["b.txt", "a.txt"].map(String::from).to_vec();
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_failure_in_the_middle_puts_every_name_back() {
-        let d = nemo_px::paths::private_tmp("batch-fail").unwrap();
+        let d = neri_px::paths::private_tmp("batch-fail").unwrap();
         files(&d, &["a.txt", "b.txt", "c.txt"]);
         let old = ["a.txt", "b.txt", "c.txt"].map(String::from).to_vec();
         let new = ["x1.txt", "x2.txt", "x3.txt"].map(String::from).to_vec();

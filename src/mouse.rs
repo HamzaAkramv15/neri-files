@@ -124,8 +124,8 @@ impl App {
                 self.after_input();
             }
             PointerEventKind::Axis { vertical, .. } => {
-                // щелчок колеса — прежний шаг; тачпад — пиксели, список едет за пальцем (nemo_px::wheel)
-                let Some(sc) = nemo_px::wheel::scroll_of(vertical.discrete, vertical.value120, vertical.absolute) else { return };
+                // щелчок колеса — прежний шаг; тачпад — пиксели, список едет за пальцем (neri_px::wheel)
+                let Some(sc) = neri_px::wheel::scroll_of(vertical.discrete, vertical.value120, vertical.absolute) else { return };
                 self.on_wheel(x, y, sc);
                 self.after_input();
             }
@@ -380,7 +380,7 @@ impl App {
                     let n = paths.len().to_string();
                     let nw = self.fonts.width(crate::font::PX, &n) + 8;
                     let br = R::new(iw - nw - 2, ih - 20, nw, 18);
-                    cv.pxbox(br, &nemo_px::gfx::BoxStyle::new(t.red, crate::theme::CLEAR));
+                    cv.pxbox(br, &neri_px::gfx::BoxStyle::new(t.red, crate::theme::CLEAR));
                     cv.text_center(&mut self.fonts, crate::font::PX, br, &n, t.on_accent);
                 }
                 let _ = buffer.attach_to(&icon);
@@ -397,8 +397,8 @@ impl App {
         self.press = None;
     }
 
-    pub(crate) fn on_wheel(&mut self, x: f64, y: f64, sc: nemo_px::wheel::Scroll) {
-        use nemo_px::wheel::Scroll;
+    pub(crate) fn on_wheel(&mut self, x: f64, y: f64, sc: neri_px::wheel::Scroll) {
+        use neri_px::wheel::Scroll;
         // сдвиг в пикселях: щелчок — `notch` пикселей, тачпад — сколько пальцем
         let px = |notch: f64| match sc {
             Scroll::Notches(n) => n * notch,

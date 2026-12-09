@@ -1,15 +1,15 @@
-# nemo-files
+# neri-files
 
 English · [Русский](README.ru.md)
 
 A file manager for Wayland that is also the file dialog of every app. Its own renderer, no toolkit:
 one binary of a few megabytes, about ten megabytes of memory, open in a blink. Part of the
-[Nemo](https://github.com/HamzaAkramv15/nemo) desktop, and works on its own on any Wayland compositor
-(niri, Hyprland, Sway, river, KDE, GNOME): no nemo shell needed.
+[Neri](https://github.com/HamzaAkramv15/neri) desktop, and works on its own on any Wayland compositor
+(niri, Hyprland, Sway, river, KDE, GNOME): no neri shell needed.
 
-| neutral look (`plain`) | pixel look (`nemo`) |
+| neutral look (`plain`) | pixel look (`neri`) |
 |---|---|
-| ![nemo-files in the neutral look](.github/assets/plain.png) | ![nemo-files in the pixel look](.github/assets/pixel.png) |
+| ![neri-files in the neutral look](.github/assets/plain.png) | ![neri-files in the pixel look](.github/assets/pixel.png) |
 
 ## What it does
 
@@ -26,9 +26,9 @@ one binary of a few megabytes, about ten megabytes of memory, open in a blink. P
 **One file** (x86_64, glibc 2.34 or newer: every distribution of the last years):
 
 ```sh
-curl -LO https://github.com/HamzaAkramv15/nemo/releases/latest/download/nemo-files
-chmod +x nemo-files
-./nemo-files install
+curl -LO https://github.com/HamzaAkramv15/neri/releases/latest/download/neri-files
+chmod +x neri-files
+./neri-files install
 ```
 
 No Rust and no root. `install` asks the language, the look (neutral or pixel) and three things
@@ -39,26 +39,26 @@ what it will change and writes into `~/.local` only after your yes. `--yes` take
 **From source** (Rust 1.89 or newer):
 
 ```sh
-git clone https://github.com/HamzaAkramv15/nemo-files
-cd nemo-files
+git clone https://github.com/HamzaAkramv15/neri-files
+cd neri-files
 cargo build --release --locked
-target/release/nemo-files install
+target/release/neri-files install
 ```
 
-The drawing library, nemo-px, comes with the build from the [Nemo](https://github.com/HamzaAkramv15/nemo)
+The drawing library, neri-px, comes with the build from the [Neri](https://github.com/HamzaAkramv15/neri)
 repository at the tag `Cargo.toml` names.
 
-`nemo-files deps` lists what it uses from the system: wayland and libxkbcommon; optional
+`neri-files deps` lists what it uses from the system: wayland and libxkbcommon; optional
 ffmpegthumbnailer (video thumbnails), libarchive (`bsdtar`, archives), udisks2 and gvfs (drives,
-phones, network places). `nemo-files uninstall` takes everything back.
+phones, network places). `neri-files uninstall` takes everything back.
 
 ## Use
 
 ```sh
-nemo-files [FOLDER…]              # a window, one tab per folder
-nemo-files --pick open|save|dir   # a dialog for scripts: the chosen paths on stdout, one per line
-nemo-files --props FILE…          # file properties
-nemo-files shot -o DIR            # the window as PNG without Wayland (for themes and bug reports)
+neri-files [FOLDER…]              # a window, one tab per folder
+neri-files --pick open|save|dir   # a dialog for scripts: the chosen paths on stdout, one per line
+neri-files --props FILE…          # file properties
+neri-files shot -o DIR            # the window as PNG without Wayland (for themes and bug reports)
 ```
 
 `--pick` also takes `--multiple`, `--title T`, `--name NAME`, `--folder DIR` and
@@ -68,7 +68,7 @@ The file dialog of every app: once `install` registered it, add this line under 
 `~/.config/xdg-desktop-portal/portals.conf` (or `<desktop>-portals.conf`):
 
 ```ini
-org.freedesktop.impl.portal.FileChooser=nemo;gtk;
+org.freedesktop.impl.portal.FileChooser=neri;gtk;
 ```
 
 | Keys | |
@@ -82,11 +82,11 @@ org.freedesktop.impl.portal.FileChooser=nemo;gtk;
 | Ctrl+1, Ctrl+2, Ctrl+= and Ctrl+- | grid, list, bigger and smaller icons |
 | F4, F5, F9, F11 | terminal here, reload, sidebar, details |
 | Backspace, Alt+arrows | up, back and forward |
-| Space | quick look: a picture opens in nemo-view (the arrows there page through the folder) |
+| Space | quick look: a picture opens in neri-view (the arrows there page through the folder) |
 
 ## Settings
 
-`~/.config/nemo/files.json`: the program writes it as you use it; edit it by hand if you like,
+`~/.config/neri/files.json`: the program writes it as you use it; edit it by hand if you like,
 it is read at the next start.
 
 | Key | Default | What |
@@ -111,12 +111,12 @@ restyles itself the moment you save them:
 
 | File | What |
 |---|---|
-| `~/.config/nemo/style.json` | the look of every nemo program: write a theme once, all of them take it |
-| `~/.config/nemo/style.files.json` | what nemo-files does differently (only those keys) |
+| `~/.config/neri/style.json` | the look of every neri program: write a theme once, all of them take it |
+| `~/.config/neri/style.files.json` | what neri-files does differently (only those keys) |
 
 | Key | Values |
 |---|---|
-| `preset` | `plain` (neutral) or `nemo` (pixel art: whole pixels, notched corners, the Tiny5 font inside the binary) |
+| `preset` | `plain` (neutral) or `neri` (pixel art: whole pixels, notched corners, the Tiny5 font inside the binary) |
 | `palette`, `accent` | `blood`, `ash`, `sakura`, `amber`, `venom`, `ice`, `dusk`; or any `#rrggbb`: the rest of the palette is made from it |
 | `light` | `true` or `false`; absent: as the system |
 | `corners`, `radius` | `notch`, `round` or `square`; the radius in pixels |
@@ -142,7 +142,7 @@ A theme of your own, for example a cold dark one:
 }
 ```
 
-…or the pixel look in any colour: `{ "preset": "nemo", "accent": "#d65d0e" }`. Inside the nemo
+…or the pixel look in any colour: `{ "preset": "neri", "accent": "#d65d0e" }`. Inside the neri
 desktop the shell writes `style.json` itself (settings → look); `style.files.json` still wins.
 
 ## License

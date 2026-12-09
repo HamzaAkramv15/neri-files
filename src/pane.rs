@@ -87,7 +87,7 @@ pub(crate) fn pane(ui: &mut Ui, fm: &Fm, pi: usize, r: R) {
         }
         ui.zone(ir.inter(&body), Act::Item(pi, i), Cur::Pointer);
         // the rows are drawn by hand: tell the screen reader what each one is (a file or a folder, selected or not)
-        ui.note(nemo_px::a11y::Role::Button, &e.name, "", ir.inter(&body), false, sel, true, 0.0);
+        ui.note(neri_px::a11y::Role::Button, &e.name, "", ir.inter(&body), false, sel, true, 0.0);
         // появление: клетки проявляются волной сверху вниз
         if reveal_ms > 0.0 {
             let delay = (i.saturating_sub(first)).min(40) as f32 * 9.0;
@@ -238,7 +238,7 @@ pub(crate) fn rename_rect(ui: &mut Ui, mode: Mode, ir: R, body: R, icon: i32, te
     }
 }
 
-/// поле переименования — того же вида, что любое поле ввода (nemo-px Ui::field): рамка акцента, подложка
+/// поле переименования — того же вида, что любое поле ввода (neri-px Ui::field): рамка акцента, подложка
 /// поля, выделение цветом выделения; выделено имя без расширения (fresh) или всё (Ctrl+A)
 pub(crate) fn rename_field(ui: &mut Ui, r: R, rn: &crate::fm::Rename, center: bool) {
     let t = ui.t;
