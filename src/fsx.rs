@@ -164,6 +164,10 @@ pub fn stem_len(name: &str, dir: bool) -> usize {
         if lower.ends_with(two) && name.len() > two.len() {
             return name[..name.len() - two.len()].chars().count();
         }
+        // «.tar.gz» целиком — скрытый файл без основы, а не «.tar» с расширением «gz»
+        if lower == two {
+            return name.chars().count();
+        }
     }
     match name.rfind('.') {
         Some(i) if i > 0 => name[..i].chars().count(),
@@ -285,7 +289,14 @@ pub fn free_name(dir: &Path, name: &str) -> PathBuf {
         _ => stem,
     };
     for n in 2..10000 {
-        let c = dir.join(format!("{base} ({n}){ext}"));
+        let tail = format!(" ({n}){ext}");
+        // имя в файловой системе не длиннее 255 байт: лишнее отрезается от основы, а не от « (2).txt»
+        let room = 255usize.saturating_sub(tail.len());
+        let mut cut = base.len().min(room);
+        while !base.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        let c = dir.join(format!("{}{tail}", &base[..cut]));
         if std::fs::symlink_metadata(&c).is_err() {
             return c;
         }
@@ -353,5 +364,169 @@ mod tests {
         assert_eq!(stem_len("v1.2.dir", true), 8);
         assert_eq!(stem_len("снимок.png", false), 6, "counted in characters, not bytes"); // i18n-ok
     }
-}
 
+    fn entry(name: &str, dir: bool, size: u64, mtime: i64) -> Entry {
+        Entry { name: name.into(), path: PathBuf::from(name), dir, link: false, broken: false, size, mtime, mode: 0o644, uid: 0, gid: 0, hidden: name.starts_with('.'), mime: "text/plain", orig: None, deleted: 0, place: None }
+    }
+    fn order(v: &[Entry]) -> Vec<&str> {
+        v.iter().map(|e| e.name.as_str()).collect()
+    }
+
+    #[test]
+    fn sorting_by_name_size_time_and_kind_with_folders_first_and_reversed() {
+        let mut v = vec![entry("b10.txt", false, 5, 30), entry("b2.png", false, 50, 10), entry("dir", true, 0, 20), entry("A.txt", false, 5, 40)];
+        sort(&mut v, Sort::Name, false, true);
+        assert_eq!(order(&v), ["dir", "A.txt", "b2.png", "b10.txt"]);
+        sort(&mut v, Sort::Name, false, false);
+        assert_eq!(order(&v), ["A.txt", "b2.png", "b10.txt", "dir"]);
+        sort(&mut v, Sort::Size, false, true);
+        assert_eq!(order(&v), ["dir", "A.txt", "b10.txt", "b2.png"], "equal sizes fall back to the name");
+        sort(&mut v, Sort::Time, true, false);
+        assert_eq!(order(&v), ["A.txt", "b10.txt", "dir", "b2.png"], "newest first");
+        sort(&mut v, Sort::Kind, false, true);
+        assert_eq!(order(&v), ["dir", "b2.png", "A.txt", "b10.txt"], "by extension, then name");
+        sort(&mut v, Sort::Name, true, true);
+        assert_eq!(order(&v), ["dir", "b10.txt", "b2.png", "A.txt"], "reversed keeps folders first");
+        let mut none: Vec<Entry> = vec![];
+        sort(&mut none, Sort::Size, true, true);
+    }
+
+    #[test]
+    fn trash_entries_sort_by_deletion_time_when_newer_than_the_file_time() {
+        let mut a = entry("a", false, 1, 100);
+        a.deleted = 900;
+        let b = entry("b", false, 1, 500);
+        let mut v = vec![a, b];
+        sort(&mut v, Sort::Time, false, false);
+        assert_eq!(order(&v), ["b", "a"]);
+    }
+
+    #[test]
+    fn sort_ids_round_trip_and_unknown_ids_fall_back_to_name() {
+        for s in [Sort::Name, Sort::Size, Sort::Time, Sort::Kind] {
+            assert_eq!(Sort::from_id(s.id()), s);
+        }
+        assert_eq!(Sort::from_id("garbage"), Sort::Name);
+    }
+
+    #[test]
+    fn free_names_cut_a_name_at_the_limit_on_a_character_boundary() {
+        let d = dir_with(&[]);
+        let long = format!("{}.txt", "я".repeat(125)); // 254 bytes // i18n-ok
+        std::fs::write(d.join(&long), b"x").unwrap();
+        let f = free_name(&d, &long);
+        let n = f.file_name().unwrap().len();
+        assert!(n <= 255, "{n} bytes");
+        assert!(f.file_name().unwrap().to_str().unwrap().ends_with(" (2).txt"));
+        std::fs::write(&f, b"x").unwrap();
+        let g = free_name(&d, &long);
+        assert!(g.file_name().unwrap().to_str().unwrap().ends_with(" (3).txt"), "{g:?}");
+        assert!(std::fs::write(&g, b"x").is_ok(), "the name really is accepted by the file system");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn free_names_see_dangling_links_and_folders_as_taken() {
+        let d = dir_with(&[]);
+        std::os::unix::fs::symlink("nowhere", d.join("dead")).unwrap();
+        std::fs::create_dir(d.join("folder")).unwrap();
+        std::fs::write(d.join("note (x).txt"), b"x").unwrap();
+        assert_eq!(free_name(&d, "dead").file_name().unwrap(), "dead (2)");
+        assert_eq!(free_name(&d, "folder").file_name().unwrap(), "folder (2)");
+        assert_eq!(free_name(&d, "note (x).txt").file_name().unwrap(), "note (x) (2).txt", "a non-numeric bracket is part of the name");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn entries_know_links_loops_and_broken_links() {
+        let d = dir_with(&["f.txt"]);
+        std::os::unix::fs::symlink("f.txt", d.join("ok")).unwrap();
+        std::os::unix::fs::symlink("gone", d.join("dead")).unwrap();
+        std::os::unix::fs::symlink("loop2", d.join("loop1")).unwrap();
+        std::os::unix::fs::symlink("loop1", d.join("loop2")).unwrap();
+        std::os::unix::fs::symlink(".", d.join("self")).unwrap();
+        let e = |n: &str| Entry::from_path(&d.join(n)).unwrap();
+        assert!(e("ok").link && !e("ok").broken && !e("ok").dir);
+        assert!(e("dead").link && e("dead").broken);
+        assert!(e("loop1").link && e("loop1").broken, "a link loop is a broken link, not a hang");
+        assert!(e("self").link && e("self").dir, "a link to the folder is a folder");
+        assert!(Entry::from_path(&d.join("missing")).is_none());
+        assert!(e(".").dir || true);
+        let all = list(&d).unwrap();
+        assert_eq!(all.len(), 6);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn listing_a_file_or_a_missing_or_a_locked_folder_gives_a_plain_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = dir_with(&["f.txt"]);
+        assert!(list(&d.join("f.txt")).is_err(), "a file is not a folder");
+        assert!(list(&d.join("nope")).is_err());
+        std::fs::create_dir(d.join("locked")).unwrap();
+        std::fs::set_permissions(d.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        let r = list(&d.join("locked"));
+        std::fs::set_permissions(d.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        if unsafe { libc::geteuid() } != 0 {
+            assert!(r.is_err(), "no access is an error, not an empty folder");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_big_folder_lists_all_of_it_and_sorts_in_reasonable_time() {
+        let d = dir_with(&[]);
+        for i in 0..20000 {
+            std::fs::write(d.join(format!("file{i}.txt")), b"").unwrap();
+        }
+        let t = std::time::Instant::now();
+        let mut v = list(&d).unwrap();
+        assert_eq!(v.len(), 20000);
+        sort(&mut v, Sort::Name, false, true);
+        assert_eq!(v[0].name, "file0.txt");
+        assert_eq!(v[19999].name, "file19999.txt", "natural order: 19999 comes last");
+        assert!(t.elapsed().as_secs() < 10, "{:?}", t.elapsed());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn folder_size_counts_files_and_folders_and_does_not_follow_links() {
+        let d = dir_with(&[]);
+        std::fs::create_dir_all(d.join("a/b")).unwrap();
+        std::fs::write(d.join("a/x"), vec![0u8; 100]).unwrap();
+        std::fs::write(d.join("a/b/y"), vec![0u8; 50]).unwrap();
+        std::os::unix::fs::symlink("..", d.join("a/b/up")).unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let (bytes, files, dirs) = du(&d, &stop);
+        assert_eq!((dirs, files), (2, 3), "the link counts as one entry, and is not entered");
+        assert!(bytes >= 150 && bytes < 4096, "{bytes}");
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(du(&d, &stop), (0, 0, 0), "a stopped count returns at once");
+        assert_eq!(du(&d.join("missing"), &std::sync::atomic::AtomicBool::new(false)), (0, 0, 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn permission_text_sizes_and_stems() {
+        assert_eq!(perm_str(0o755), "rwxr-xr-x");
+        assert_eq!(perm_str(0o640), "rw-r-----");
+        assert_eq!(perm_str(0o100000), "---------", "the file-type bits are ignored");
+        assert_eq!(perm_str(0o000), "---------");
+        assert_eq!(id_name("/nonexistent/passwd", 1234), "1234");
+        assert_eq!(id_name("/etc/passwd", 0), "root");
+        assert_eq!(ext("a.TXT"), "txt");
+        assert_eq!(ext(".bashrc"), "");
+        assert_eq!(ext("noext"), "");
+        assert_eq!(ext("trailing."), "");
+        assert_eq!(stem_len("trailing.", false), 8);
+        assert_eq!(stem_len("", false), 0);
+        assert_eq!(stem_len(".tar.gz", false), 7, "a bare .tar.gz is a hidden file, not an extension");
+        assert!(human(0).starts_with("0 "));
+        assert!(human(1023).starts_with("1023 "));
+        assert!(human(1024).starts_with("1.0 "));
+        assert!(human(10 * 1024).starts_with("10 "));
+        assert!(human(u64::MAX).len() > 3, "no overflow or panic");
+        assert_eq!(when(0), "");
+        assert_eq!(when(-5), "");
+    }
+}

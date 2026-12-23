@@ -273,10 +273,14 @@ fn copy_tree(c: &mut Ctx, src: &Path, dst: &Path) {
                 return;
             }
         }
-        if let Ok(rd) = std::fs::read_dir(src) {
-            for e in rd.flatten() {
-                copy_tree(c, &e.path(), &dst.join(e.file_name()));
+        match std::fs::read_dir(src) {
+            Ok(rd) => {
+                for e in rd.flatten() {
+                    copy_tree(c, &e.path(), &dst.join(e.file_name()));
+                }
             }
+            // папка, которую нельзя прочесть, — не «пустая»: сказать, а не тихо скопировать пустой
+            Err(e) => c.err(src, &e),
         }
         let _ = std::fs::set_permissions(dst, m.permissions());
     } else if !m.is_file() {
@@ -328,6 +332,8 @@ fn run(job: Job, send: &dyn Fn(Ev)) {
                             continue;
                         }
                         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {}
+                        // папка поверх непустой одноимённой («заменить»): слить копированием, как при копировании
+                        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOTEMPTY) | Some(libc::EEXIST)) && s.is_dir() && !s.is_symlink() && d.is_dir() => {}
                         Err(e) => {
                             c.err(s, &e);
                             settle(&mut c, swap, false, &d);
@@ -352,7 +358,10 @@ fn run(job: Job, send: &dyn Fn(Ev)) {
                         c.err(s, &e);
                     }
                 }
-                pairs.push((s.clone(), d));
+                // не вышло совсем (ничего не создано) — пары нет: отменять нечего
+                if ok || std::fs::symlink_metadata(&d).is_ok() {
+                    pairs.push((s.clone(), d));
+                }
             }
         }
         Kind::Trash => {
@@ -573,6 +582,7 @@ mod tests {
     /// замена файла файлом: прежний уходит в корзину и лежит там целым, новый встаёт на его место
     #[test]
     fn a_replaced_file_goes_to_the_trash_whole() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let dir = neri_px::paths::private_tmp("ops-replace").expect("tmp");
         // своя корзина: XDG_DATA_HOME на время проверки (другие проверки этого крейта не читают корзину)
         let old_home = std::env::var_os("XDG_DATA_HOME");
@@ -646,3 +656,206 @@ mod tests {
     }
 }
 
+
+/// проверки, что подменяют XDG_DATA_HOME (свою корзину), идут по очереди
+#[cfg(test)]
+pub(crate) static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// целые дела через `run`: столкновения имён, ссылки, отказ в доступе, длинные и юникодные имена
+#[cfg(test)]
+mod job_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// выполнить дело здесь же; на вопрос об имени отвечает `answer`; возвращает (ошибки, пары)
+    fn go(kind: Kind, srcs: Vec<PathBuf>, dst: &Path, answer: Option<Resolve>) -> (Vec<String>, Vec<(PathBuf, PathBuf)>) {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        // корзина дел — своя, не домашняя
+        let share = tmp("job-share");
+        let old_home = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", &share);
+        let out = std::cell::RefCell::new((vec![], vec![]));
+        let send = |ev: Ev| match ev {
+            Ev::Conflict { reply, .. } => {
+                let _ = reply.send((answer.unwrap_or(Resolve::Cancel), false));
+            }
+            Ev::Done { errors, pairs, .. } => *out.borrow_mut() = (errors, pairs),
+            Ev::Progress { .. } => {}
+        };
+        run(Job { id: 1, kind, srcs, dst: dst.to_path_buf(), name: "a.tar.gz".into(), stop: Arc::new(AtomicBool::new(false)), pause: Arc::new(AtomicBool::new(false)) }, &send);
+        match old_home {
+            Some(v) => std::env::set_var("XDG_DATA_HOME", v),
+            None => std::env::remove_var("XDG_DATA_HOME"),
+        }
+        let _ = std::fs::remove_dir_all(share);
+        out.into_inner()
+    }
+
+    fn tmp(n: &str) -> PathBuf {
+        neri_px::paths::private_tmp(n).expect("tmp")
+    }
+    fn read(p: &Path) -> String {
+        std::fs::read_to_string(p).unwrap_or_else(|e| format!("<{e}>"))
+    }
+
+    #[test]
+    fn a_copy_into_the_same_folder_takes_a_free_name_without_asking() {
+        let d = tmp("job-same");
+        std::fs::write(d.join("a.txt"), "1").unwrap();
+        let (err, pairs) = go(Kind::Copy, vec![d.join("a.txt")], &d, None);
+        assert!(err.is_empty(), "{err:?}");
+        assert_eq!(pairs[0].1, d.join("a (2).txt"));
+        assert_eq!(read(&d.join("a (2).txt")), "1");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_name_clash_between_folders_follows_the_answer() {
+        let (a, b) = (tmp("job-clash-a"), tmp("job-clash-b"));
+        std::fs::write(a.join("f.txt"), "new").unwrap();
+        std::fs::write(b.join("f.txt"), "old").unwrap();
+        let (_, p) = go(Kind::Copy, vec![a.join("f.txt")], &b, Some(Resolve::Skip));
+        assert!(p.is_empty());
+        assert_eq!(read(&b.join("f.txt")), "old", "skip keeps the old file");
+        let (_, p) = go(Kind::Copy, vec![a.join("f.txt")], &b, Some(Resolve::Rename));
+        assert_eq!(p[0].1, b.join("f (2).txt"));
+        assert_eq!((read(&b.join("f.txt")), read(&b.join("f (2).txt"))), ("old".into(), "new".into()));
+        let (_, _) = go(Kind::Copy, vec![a.join("f.txt")], &b, Some(Resolve::Replace));
+        assert_eq!(read(&b.join("f.txt")), "new");
+        assert!(a.join("f.txt").exists(), "a copy leaves the source");
+        // отмена на вопросе: ничего не тронуто
+        std::fs::write(b.join("f.txt"), "old").unwrap();
+        let (_, p) = go(Kind::Copy, vec![a.join("f.txt")], &b, Some(Resolve::Cancel));
+        assert!(p.is_empty());
+        assert_eq!(read(&b.join("f.txt")), "old");
+        let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn move_takes_the_file_and_leaves_nothing_behind() {
+        let (a, b) = (tmp("job-mv-a"), tmp("job-mv-b"));
+        std::fs::write(a.join("f.txt"), "x").unwrap();
+        std::fs::create_dir_all(a.join("dir/in")).unwrap();
+        std::fs::write(a.join("dir/in/g"), "g").unwrap();
+        let (err, p) = go(Kind::Move, vec![a.join("f.txt"), a.join("dir")], &b, None);
+        assert!(err.is_empty(), "{err:?}");
+        assert_eq!(p.len(), 2);
+        assert!(!a.join("f.txt").exists() && !a.join("dir").exists());
+        assert_eq!(read(&b.join("dir/in/g")), "g");
+        // перенос в ту же папку — ничего не делает
+        let (err, p) = go(Kind::Move, vec![b.join("f.txt")], &b, None);
+        assert!(err.is_empty() && p.is_empty());
+        assert!(b.join("f.txt").exists());
+        let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn moving_a_folder_onto_a_folder_of_the_same_name_replaces_or_merges_but_never_loses_files() {
+        let (a, b) = (tmp("job-mvdir-a"), tmp("job-mvdir-b"));
+        std::fs::create_dir_all(a.join("d")).unwrap();
+        std::fs::create_dir_all(b.join("d")).unwrap();
+        std::fs::write(a.join("d/new"), "n").unwrap();
+        std::fs::write(b.join("d/old"), "o").unwrap();
+        let (err, _) = go(Kind::Move, vec![a.join("d")], &b, Some(Resolve::Replace));
+        assert!(err.is_empty(), "moving over a non-empty folder must not fail: {err:?}");
+        assert_eq!(read(&b.join("d/new")), "n");
+        assert_eq!(read(&b.join("d/old")), "o", "the other folder's own file is not lost");
+        assert!(!a.join("d").exists());
+        let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn links_are_copied_as_links_and_a_loop_does_not_hang() {
+        let (a, b) = (tmp("job-loop-a"), tmp("job-loop-b"));
+        std::fs::create_dir_all(a.join("t")).unwrap();
+        std::fs::write(a.join("t/f"), "f").unwrap();
+        std::os::unix::fs::symlink("..", a.join("t/up")).unwrap(); // петля вверх
+        std::os::unix::fs::symlink("nowhere", a.join("t/dead")).unwrap();
+        let (err, _) = go(Kind::Copy, vec![a.join("t")], &b, None);
+        assert!(err.is_empty(), "{err:?}");
+        assert_eq!(std::fs::read_link(b.join("t/up")).unwrap(), Path::new(".."));
+        assert_eq!(std::fs::read_link(b.join("t/dead")).unwrap(), Path::new("nowhere"));
+        assert_eq!(read(&b.join("t/f")), "f");
+        // size_of не идёт по ссылкам
+        assert!(size_of(&a.join("t")) < 1 << 20);
+        let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn a_folder_without_access_reports_an_error_and_the_rest_still_copies() {
+        let (a, b) = (tmp("job-perm-a"), tmp("job-perm-b"));
+        std::fs::create_dir_all(a.join("t/locked")).unwrap();
+        std::fs::write(a.join("t/ok"), "ok").unwrap();
+        std::fs::write(a.join("t/locked/x"), "x").unwrap();
+        std::fs::set_permissions(a.join("t/locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (err, _) = go(Kind::Copy, vec![a.join("t")], &b, None);
+        std::fs::set_permissions(a.join("t/locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        if unsafe { libc::geteuid() } != 0 {
+            assert!(!err.is_empty(), "an unreadable folder is reported, not skipped silently");
+            assert!(err.iter().any(|e| e.contains("locked")), "{err:?}");
+        }
+        assert_eq!(read(&b.join("t/ok")), "ok");
+        let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn a_read_only_target_folder_is_an_error_not_a_panic() {
+        let (a, b) = (tmp("job-ro-a"), tmp("job-ro-b"));
+        std::fs::write(a.join("f"), "x").unwrap();
+        std::fs::set_permissions(&b, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let (err, p) = go(Kind::Copy, vec![a.join("f")], &b, None);
+        let (err2, _) = go(Kind::Move, vec![a.join("f")], &b, None);
+        std::fs::set_permissions(&b, std::fs::Permissions::from_mode(0o700)).unwrap();
+        if unsafe { libc::geteuid() } != 0 {
+            assert!(!err.is_empty() && p.is_empty(), "{err:?}");
+            assert!(!err2.is_empty(), "{err2:?}");
+            assert_eq!(read(&a.join("f")), "x", "a failed move keeps the source");
+        }
+        let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn unicode_and_very_long_names_survive_copy_in_the_same_folder() {
+        let d = tmp("job-names");
+        let uni = "снимок 🌊 «тест».tar.gz"; // i18n-ok
+        std::fs::write(d.join(uni), "u").unwrap();
+        let (err, p) = go(Kind::Copy, vec![d.join(uni)], &d, None);
+        assert!(err.is_empty(), "{err:?}");
+        assert_eq!(p[0].1.file_name().unwrap().to_string_lossy(), "снимок 🌊 «тест» (2).tar.gz"); // i18n-ok
+        // имя на пределе файловой системы (255 байт): копия рядом должна получить имя и остаться в пределе
+        let long = format!("{}.txt", "я".repeat(125)); // 250 + 4 = 254 байта // i18n-ok
+        assert!(long.len() <= 255);
+        std::fs::write(d.join(&long), "l").unwrap();
+        let (err, p) = go(Kind::Copy, vec![d.join(&long)], &d, None);
+        assert!(err.is_empty(), "a copy of a long name must not fail: {err:?}");
+        assert_eq!(p.len(), 1);
+        assert!(p[0].1.file_name().unwrap().len() <= 255);
+        assert!(p[0].1.exists());
+        assert!(p[0].1.to_string_lossy().ends_with(").txt"), "{:?}", p[0].1);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn links_made_by_the_link_job_get_free_names_and_delete_never_follows_them() {
+        let d = tmp("job-link");
+        std::fs::create_dir_all(d.join("real")).unwrap();
+        std::fs::write(d.join("real/keep"), "k").unwrap();
+        let (err, p) = go(Kind::Link, vec![d.join("real")], &d, None);
+        assert!(err.is_empty(), "{err:?}");
+        assert_eq!(p[0].1, d.join("real (2)"));
+        let (err, _) = go(Kind::Delete, vec![d.join("real (2)")], &d, None);
+        assert!(err.is_empty(), "{err:?}");
+        assert!(!d.join("real (2)").exists());
+        assert_eq!(read(&d.join("real/keep")), "k", "deleting a link to a folder leaves the folder");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn deleting_something_already_gone_is_an_error_line() {
+        let d = tmp("job-gone");
+        let (err, p) = go(Kind::Delete, vec![d.join("nope")], &d, None);
+        assert_eq!(err.len(), 1);
+        assert!(p.is_empty());
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

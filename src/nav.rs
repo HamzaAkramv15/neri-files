@@ -333,4 +333,158 @@ mod tests {
         assert!(!case_only_rename("a.txt", "b.txt", true), "another name is not a case change");
         assert!(!case_only_rename("a.txt", "a.txt", true));
     }
+
+    use super::*;
+    use crate::fm::Fm;
+
+    /// окно файлов без экрана: папка с файлами, чтение сразу
+    fn fm_in(names: &[&str], dirs: &[&str]) -> (Fm, PathBuf) {
+        let root = neri_px::paths::private_tmp("nav-test").expect("tmp");
+        for n in names {
+            std::fs::write(root.join(n), n).unwrap();
+        }
+        for d in dirs {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let look = crate::look::Look::load_mode("files", None);
+        let cfg = crate::cfg::Cfg { info: false, ..Default::default() };
+        (Fm::new(look, cfg, vec![root.clone()], None), root)
+    }
+
+    fn names(fm: &mut Fm) -> Vec<String> {
+        let v = fm.vm();
+        (0..v.items.len()).filter_map(|i| v.item(i).map(|e| e.name.clone())).collect()
+    }
+
+    fn sel_names(fm: &mut Fm) -> Vec<String> {
+        let mut s: Vec<String> = fm.vm().selected().iter().map(|e| e.name.clone()).collect();
+        s.sort();
+        s
+    }
+
+    #[test]
+    fn the_list_is_sorted_naturally_with_folders_first_and_hidden_files_hidden() {
+        let (mut fm, root) = fm_in(&["file10.txt", "file2.txt", ".secret", "B.txt", "a.txt"], &["zdir", "Adir"]);
+        assert_eq!(names(&mut fm), ["Adir", "zdir", "a.txt", "B.txt", "file2.txt", "file10.txt"]);
+        fm.cfg.hidden = true;
+        fm.refilter_all();
+        assert!(names(&mut fm).contains(&".secret".to_string()));
+        fm.cfg.desc = true;
+        fm.refilter_all();
+        assert_eq!(names(&mut fm).first().map(String::as_str), Some("zdir"), "folders stay first when reversed");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn click_ctrl_and_shift_build_the_selection_like_every_file_manager() {
+        let (mut fm, root) = fm_in(&["a", "b", "c", "d", "e"], &[]);
+        fm.click_item(1, false, false);
+        assert_eq!(sel_names(&mut fm), ["b"]);
+        fm.click_item(3, false, true);
+        assert_eq!(sel_names(&mut fm), ["b", "c", "d"], "shift from the anchor");
+        fm.click_item(0, true, false);
+        assert_eq!(sel_names(&mut fm), ["a", "b", "c", "d"], "ctrl adds");
+        fm.click_item(2, true, false);
+        assert_eq!(sel_names(&mut fm), ["a", "b", "d"], "ctrl on a selected one removes it");
+        fm.click_item(1, false, false);
+        assert_eq!(sel_names(&mut fm), ["a", "b", "d"], "a plain click inside the selection keeps it (drag start)");
+        fm.click_item(99, false, false);
+        assert_eq!(sel_names(&mut fm), ["a", "b", "d"], "a click past the end changes nothing");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn arrows_move_the_cursor_and_stop_at_both_ends() {
+        let (mut fm, root) = fm_in(&["a", "b", "c"], &[]);
+        fm.move_cursor(1, false, false);
+        assert_eq!(fm.v().cur, Some(0), "from nothing the first down goes to the first item");
+        fm.move_cursor(100000, false, false);
+        assert_eq!(fm.v().cur, Some(2));
+        fm.move_cursor(1, false, false);
+        assert_eq!(fm.v().cur, Some(2), "stops at the end");
+        fm.move_cursor(-100000, true, false);
+        assert_eq!(fm.v().cur, Some(0));
+        assert_eq!(sel_names(&mut fm), ["a", "b", "c"], "shift to the start selects the range");
+        fm.move_cursor(1, false, true);
+        assert_eq!(fm.v().cur, Some(1));
+        assert_eq!(sel_names(&mut fm).len(), 3, "ctrl+arrow moves without touching the selection");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_stale_anchor_after_the_list_shrank_does_not_panic() {
+        let (mut fm, root) = fm_in(&["a", "b", "c", "d"], &[]);
+        fm.click_item(3, false, false);
+        fm.filter_f.set("a");
+        fm.apply_filter();
+        assert_eq!(fm.v().items.len(), 1);
+        fm.move_cursor(1, true, false);
+        fm.move_cursor(-1, true, false);
+        assert_eq!(fm.v().cur, Some(0));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn back_forward_and_up_walk_the_history_and_reselect_where_we_came_from() {
+        let (mut fm, root) = fm_in(&["x"], &["sub"]);
+        fm.go(root.join("sub"));
+        assert_eq!(fm.v().dir, root.join("sub"));
+        fm.up();
+        assert_eq!(fm.v().dir, root);
+        assert_eq!(sel_names(&mut fm), ["sub"], "coming up selects the folder we left");
+        fm.back();
+        assert_eq!(fm.v().dir, root.join("sub"));
+        fm.forward();
+        assert_eq!(fm.v().dir, root);
+        fm.forward();
+        assert_eq!(fm.v().dir, root, "forward at the end of history does nothing");
+        fm.go(root.join("no-such-folder"));
+        assert_eq!(fm.v().dir, root, "a missing folder is refused with a toast");
+        fm.go(root.join("x"));
+        assert_eq!(fm.v().dir, root, "a file is not a folder");
+        fm.go(root.clone());
+        assert!(fm.v().back.len() <= 3, "going to the same folder adds no history");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn up_from_the_root_stays_at_the_root() {
+        let (mut fm, root) = fm_in(&[], &[]);
+        fm.go(PathBuf::from("/"));
+        fm.up();
+        assert_eq!(fm.v().dir, PathBuf::from("/"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn renaming_in_place_refuses_a_slash_and_an_existing_name_and_accepts_a_unicode_name() {
+        let (mut fm, root) = fm_in(&["a.txt", "b.txt"], &[]);
+        let rename_to = |fm: &mut Fm, to: &str| {
+            fm.select_only(0);
+            fm.start_rename();
+            let r = fm.vm().rename.as_mut().expect("rename started");
+            r.f.set(to);
+            fm.finish_rename();
+        };
+        rename_to(&mut fm, "x/y.txt");
+        assert!(root.join("a.txt").exists() && !root.join("x").exists());
+        rename_to(&mut fm, "b.txt");
+        assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "a.txt", "an existing name is refused, nothing overwritten");
+        assert_eq!(std::fs::read_to_string(root.join("b.txt")).unwrap(), "b.txt");
+        rename_to(&mut fm, "  снимок 🌊.txt  "); // i18n-ok
+        assert!(root.join("снимок 🌊.txt").exists(), "spaces around are trimmed"); // i18n-ok
+        assert!(!root.join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_name_over_the_limit_is_an_error_toast_and_keeps_the_file() {
+        let (mut fm, root) = fm_in(&["a.txt"], &[]);
+        fm.select_only(0);
+        fm.start_rename();
+        fm.vm().rename.as_mut().unwrap().f.set(&"n".repeat(300));
+        fm.finish_rename();
+        assert!(root.join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

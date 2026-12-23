@@ -149,4 +149,134 @@ mod tests {
         // домашняя корзина — своя: путь как записан
         assert_eq!(orig_of(None, "/home/u/Documents/a.txt").as_deref(), Some(Path::new("/home/u/Documents/a.txt")));
     }
+
+    use super::*;
+
+    /// своя корзина на время проверки (проверки с общей средой идут по очереди)
+    fn with_trash(f: impl FnOnce(&Path)) {
+        let _env = crate::ops::ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = neri_px::paths::private_tmp("trash-test").expect("tmp");
+        let old = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", dir.join("share"));
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        f(&work);
+        match old {
+            Some(v) => std::env::set_var("XDG_DATA_HOME", v),
+            None => std::env::remove_var("XDG_DATA_HOME"),
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn find(name: &str) -> Entry {
+        list().into_iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} not in the trash"))
+    }
+
+    #[test]
+    fn trashing_lists_the_file_with_its_origin_and_restoring_puts_it_back() {
+        with_trash(|w| {
+            let f = w.join("report one.txt");
+            std::fs::write(&f, "data").unwrap();
+            let t = put(&f).unwrap();
+            assert!(!f.exists());
+            assert!(is_trashed(&t));
+            assert!(!is_trashed(w), "an ordinary folder is not the trash");
+            assert_eq!(count(), 1);
+            let e = find("report one.txt");
+            assert_eq!(e.orig.as_deref(), Some(f.as_path()), "the origin survives the space in the name");
+            assert!(e.deleted > 0, "the deletion time is read");
+            assert_eq!(restore(&e).unwrap(), f);
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "data");
+            assert_eq!(count(), 0);
+            assert!(!info_of(&t).exists(), "the .trashinfo goes with it");
+        });
+    }
+
+    #[test]
+    fn restoring_onto_a_taken_name_picks_a_free_one_and_never_overwrites() {
+        with_trash(|w| {
+            let f = w.join("a.txt");
+            std::fs::write(&f, "first").unwrap();
+            put(&f).unwrap();
+            std::fs::write(&f, "second").unwrap();
+            let e = find("a.txt");
+            let back = restore(&e).unwrap();
+            assert_eq!(back, w.join("a (2).txt"));
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "second");
+            assert_eq!(std::fs::read_to_string(&back).unwrap(), "first");
+        });
+    }
+
+    #[test]
+    fn restoring_into_a_folder_that_was_deleted_makes_the_folder_again() {
+        with_trash(|w| {
+            std::fs::create_dir_all(w.join("gone/deep")).unwrap();
+            let f = w.join("gone/deep/x.txt");
+            std::fs::write(&f, "x").unwrap();
+            put(&f).unwrap();
+            std::fs::remove_dir_all(w.join("gone")).unwrap();
+            let back = restore(&find("x.txt")).unwrap();
+            assert_eq!(back, f);
+            assert!(f.exists());
+        });
+    }
+
+    #[test]
+    fn same_names_from_two_places_do_not_clash_in_the_trash() {
+        with_trash(|w| {
+            std::fs::create_dir_all(w.join("p")).unwrap();
+            std::fs::create_dir_all(w.join("q")).unwrap();
+            std::fs::write(w.join("p/n.txt"), "p").unwrap();
+            std::fs::write(w.join("q/n.txt"), "q").unwrap();
+            put(&w.join("p/n.txt")).unwrap();
+            put(&w.join("q/n.txt")).unwrap();
+            assert_eq!(count(), 2);
+            let mut got: Vec<(String, String)> = list().into_iter().map(|e| (std::fs::read_to_string(&e.path).unwrap(), e.orig.unwrap().to_string_lossy().replace(&*w.to_string_lossy(), ""))).collect();
+            got.sort();
+            assert_eq!(got, [("p".into(), "/p/n.txt".into()), ("q".into(), "/q/n.txt".into())]);
+        });
+    }
+
+    #[test]
+    fn a_folder_with_a_link_loop_and_a_unicode_name_goes_to_the_trash_whole() {
+        with_trash(|w| {
+            let d = w.join("папка 🌊 «x»"); // i18n-ok
+            std::fs::create_dir_all(d.join("in")).unwrap();
+            std::fs::write(d.join("in/f"), "f").unwrap();
+            std::os::unix::fs::symlink("..", d.join("in/up")).unwrap();
+            let t = put(&d).unwrap();
+            assert!(t.join("in/f").exists());
+            assert_eq!(std::fs::read_link(t.join("in/up")).unwrap(), Path::new(".."));
+            let e = find("папка 🌊 «x»"); // i18n-ok
+            assert_eq!(e.orig.as_deref(), Some(d.as_path()));
+            assert!(restore(&e).is_ok());
+            assert!(d.join("in/f").exists());
+        });
+    }
+
+    #[test]
+    fn trashing_a_missing_file_is_an_error_and_a_dangling_link_is_trashed_as_a_link() {
+        with_trash(|w| {
+            assert!(put(&w.join("nope")).is_err());
+            std::os::unix::fs::symlink("nowhere", w.join("dead")).unwrap();
+            assert!(put(&w.join("dead")).is_ok(), "a broken link can be thrown away");
+            assert!(!w.join("dead").exists() && std::fs::symlink_metadata(w.join("dead")).is_err());
+            assert_eq!(count(), 1);
+        });
+    }
+
+    #[test]
+    fn an_entry_without_a_known_origin_cannot_be_restored_and_says_so() {
+        let e = Entry::from_path(Path::new("/proc/self/status")).unwrap();
+        assert!(restore(&e).is_err());
+    }
+
+    #[test]
+    fn deletion_stamps_parse_as_local_time_and_garbage_gives_zero() {
+        assert!(parse_stamp("2026-12-09T10:20:30") > 1_700_000_000);
+        assert!(parse_stamp("2026-12-09T10:20:31") - parse_stamp("2026-12-09T10:20:30") == 1);
+        assert_eq!(parse_stamp(""), 0);
+        assert_eq!(parse_stamp("yesterday"), 0);
+        assert_eq!(parse_stamp("2026-12"), 0);
+    }
 }

@@ -314,4 +314,90 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(d);
     }
+
+    #[test]
+    fn unicode_names_are_cased_and_numbered_by_characters() {
+        let r = Rule { case: Case::Upper, ..Rule::default() };
+        assert_eq!(plan(&items(&["снимок.jpg"]), &r), ["СНИМОК.jpg"]); // i18n-ok
+        let r = Rule { case: Case::Title, ..Rule::default() };
+        assert_eq!(plan(&items(&["ÉCOLE de música.txt"]), &r), ["École De Música.txt"]);
+        let r = Rule { find: "ё".into(), replace: "е".into(), ..Rule::default() }; // i18n-ok
+        assert_eq!(plan(&items(&["ёлка 🌲.txt"]), &r), ["елка 🌲.txt"]); // i18n-ok
+        let r = Rule { num: Num::Instead, ..Rule::default() };
+        assert_eq!(plan(&items(&["🌲.png", "я.png"]), &r), ["01.png", "02.png"]); // i18n-ok
+    }
+
+    #[test]
+    fn an_emptied_name_is_a_problem_but_a_name_that_is_only_an_extension_is_not_hidden_away() {
+        let old = ["a".to_string()];
+        let r = Rule { find: "a".into(), replace: String::new(), ..Rule::default() };
+        let new = plan(&[("a".to_string(), false)], &r);
+        assert_eq!(new, [""]);
+        assert_eq!(check(&old, &new, &|_| false)[0], Some(Problem::Empty));
+        // «.» и «..» нельзя
+        assert_eq!(check(&old, &[".".to_string()], &|_| false)[0], Some(Problem::Empty));
+        assert_eq!(check(&old, &["..".to_string()], &|_| false)[0], Some(Problem::Empty));
+        assert_eq!(check(&old, &["   ".to_string()], &|_| false)[0], Some(Problem::Empty));
+    }
+
+    #[test]
+    fn a_rename_chain_a_to_b_b_to_c_works_in_any_order() {
+        let d = neri_px::paths::private_tmp("batch-chain").unwrap();
+        files(&d, &["a", "b", "c"]);
+        let old = ["a", "b", "c"].map(String::from).to_vec();
+        let new = ["b", "c", "d"].map(String::from).to_vec();
+        assert_eq!(check(&old, &new, &|n| ["a", "b", "c"].contains(&n)), vec![None, None, None]);
+        apply(&d, &old, &new, &|a, b| std::fs::rename(a, b)).unwrap();
+        for (n, c) in [("b", "a"), ("c", "b"), ("d", "c")] {
+            assert_eq!(std::fs::read_to_string(d.join(n)).unwrap(), c);
+        }
+        assert!(!d.join("a").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_name_too_long_for_the_file_system_rolls_everything_back() {
+        let d = neri_px::paths::private_tmp("batch-long").unwrap();
+        files(&d, &["a.txt", "b.txt"]);
+        let old = ["a.txt", "b.txt"].map(String::from).to_vec();
+        let new = ["ok.txt".to_string(), format!("{}.txt", "x".repeat(300))];
+        let r = apply(&d, &old, &new, &|a, b| std::fs::rename(a, b));
+        assert!(r.is_err());
+        let mut names: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["a.txt", "b.txt"], "the first rename is undone too");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn nothing_to_change_is_a_quiet_success_and_a_vanished_file_is_an_error_with_rollback() {
+        let d = neri_px::paths::private_tmp("batch-vanish").unwrap();
+        files(&d, &["a.txt", "b.txt"]);
+        let same = ["a.txt", "b.txt"].map(String::from).to_vec();
+        assert_eq!(apply(&d, &same, &same, &|a, b| std::fs::rename(a, b)).unwrap().len(), 0);
+        std::fs::remove_file(d.join("b.txt")).unwrap();
+        files(&d, &["b.txt"]);
+        std::fs::remove_file(d.join("a.txt")).unwrap();
+        let new = ["x.txt", "y.txt"].map(String::from).to_vec();
+        assert!(apply(&d, &same, &new, &|a, b| std::fs::rename(a, b)).is_err(), "a file that disappeared before the rename is reported");
+        assert!(d.join("b.txt").exists(), "the file that could be moved is put back");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn preview_marks_a_name_already_taken_by_a_file_outside_the_selection() {
+        let d = neri_px::paths::private_tmp("batch-preview").unwrap();
+        files(&d, &["a.txt", "b.txt", "other.txt"]);
+        let sel = vec![(d.join("a.txt"), false), (d.join("b.txt"), false)];
+        let r = Rule { num: Num::Instead, prefix: "other".into(), ..Rule::default() };
+        let (old, new, p) = preview(&sel, &r);
+        assert_eq!(old, ["a.txt", "b.txt"]);
+        assert_eq!(new, ["other01.txt", "other02.txt"]);
+        assert_eq!(p, [None, None]);
+        let r = Rule { find: "a".into(), replace: "other".into(), ..Rule::default() };
+        let (_, new, p) = preview(&sel, &r);
+        assert_eq!(new[0], "other.txt");
+        assert_eq!(p[0], Some(Problem::Exists));
+        let _ = std::fs::remove_dir_all(d);
+    }
 }
