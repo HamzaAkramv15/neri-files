@@ -23,6 +23,8 @@ pub struct Entry {
     pub deleted: i64,
     /// у результатов поиска: каталог, где нашлось
     pub place: Option<PathBuf>,
+    /// у «одинаковых файлов»: номер группы с 1 (иначе 0)
+    pub group: u32,
 }
 
 impl Entry {
@@ -59,6 +61,7 @@ impl Entry {
             orig: None,
             deleted: 0,
             place: None,
+            group: 0,
         })
     }
 }
@@ -375,7 +378,7 @@ mod tests {
     }
 
     fn entry(name: &str, dir: bool, size: u64, mtime: i64) -> Entry {
-        Entry { name: name.into(), path: PathBuf::from(name), dir, link: false, broken: false, size, mtime, mode: 0o644, uid: 0, gid: 0, hidden: name.starts_with('.'), mime: "text/plain", orig: None, deleted: 0, place: None }
+        Entry { name: name.into(), path: PathBuf::from(name), dir, link: false, broken: false, size, mtime, mode: 0o644, uid: 0, gid: 0, hidden: name.starts_with('.'), mime: "text/plain", orig: None, deleted: 0, place: None, group: 0 }
     }
     fn order(v: &[Entry]) -> Vec<&str> {
         v.iter().map(|e| e.name.as_str()).collect()

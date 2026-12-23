@@ -141,6 +141,9 @@ impl View {
             if q == crate::recent::MARK {
                 return crate::i18n::tr("недавние").to_string();
             }
+            if q == crate::dupes::MARK {
+                return crate::i18n::tr("одинаковые файлы").to_string();
+            }
             return crate::tf!("поиск «{}»", "search “{}”", "pesquisar “{}”", q);
         }
         if self.dir == crate::paths::home() {
@@ -227,6 +230,12 @@ pub enum Cmd {
     Run,
     GoTrash,
     GoRecent,
+    /// поиск по имени во вложенных папках: запрос — строка фильтра
+    SearchDeep,
+    /// одинаковые файлы в этой папке и вложенных
+    Dupes,
+    /// в списке одинаковых: выделить все, кроме первой (старейшей) в каждой группе
+    SelectExtras,
     Go(PathBuf),
     /// перетащили: что и куда
     DropMove(Vec<PathBuf>, PathBuf),
@@ -410,6 +419,8 @@ pub struct Fm {
     pub undo: Vec<Undo>,
     pub path_f: Field,
     pub filter_f: Field,
+    /// остановка поиска по вложенным папкам (новая загрузка гасит прежний)
+    pub search_stop: Arc<AtomicBool>,
     pub focus: Focus,
     /// наш буфер обмена (что скопировали/вырезали из этого окна)
     pub clip: Option<(Vec<PathBuf>, bool)>,
@@ -499,6 +510,7 @@ impl Fm {
             undo: vec![],
             path_f: Field::default(),
             filter_f: Field::default(),
+            search_stop: Arc::new(AtomicBool::new(false)),
             focus: Focus::Content,
             clip: None,
             toast: None,
@@ -678,8 +690,14 @@ impl Fm {
         v.err = None;
         let (id, gen, dir, trash) = (v.id, v.gen, v.dir.clone(), v.trash);
         let recent = v.search.as_deref() == Some(crate::recent::MARK);
+        let dupes = v.search.as_deref() == Some(crate::dupes::MARK);
+        let deep = v.search.clone().filter(|q| q != crate::recent::MARK && q != crate::dupes::MARK);
+        let hidden = self.cfg.hidden;
+        self.search_stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let stop = Arc::new(AtomicBool::new(false));
+        self.search_stop = stop.clone();
         self.watch_dirty = true;
-        let work = move || (if trash { Ok(crate::trash::list()) } else if recent { Ok(crate::recent::list()) } else { fsx::list(&dir) }, fsx::disk_free(&dir));
+        let work = move || (if trash { Ok(crate::trash::list()) } else if recent { Ok(crate::recent::list()) } else if dupes { Ok(crate::dupes::list(&dir, hidden, &stop)) } else if let Some(q) = deep { Ok(crate::search::find(&dir, &q, hidden, &stop).0) } else { fsx::list(&dir) }, fsx::disk_free(&dir));
         match &self.tx {
             Some(tx) => {
                 let tx = tx.clone();
@@ -824,7 +842,10 @@ pub(crate) fn count_text(t: &[PathBuf]) -> String {
 
 /// отсортировать и отфильтровать: скрытые, строка фильтра, фильтр диалога
 pub fn refilter(v: &mut View, cfg: &Cfg, pick: Option<&Vec<Pat>>) {
-    fsx::sort(&mut v.all, Sort::from_id(&cfg.sort), cfg.desc, cfg.folders_first);
+    // «одинаковые файлы»: группы идут подряд, как их собрал поиск
+    if v.search.as_deref() != Some(crate::dupes::MARK) {
+        fsx::sort(&mut v.all, Sort::from_id(&cfg.sort), cfg.desc, cfg.folders_first);
+    }
     // строка фильтра: часть имени и, если есть, виды файлов («:картинки :видео»)
     let (kinds, text) = crate::kinds::parse_query(&v.filter);
     let q = text.to_lowercase();

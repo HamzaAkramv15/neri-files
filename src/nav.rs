@@ -84,12 +84,25 @@ impl Fm {
 
     /// «недавние»: список из recently-used.xbel в окне панели (как поиск: назад и вверх возвращают в папку)
     pub fn go_recent(&mut self) {
+        self.go_listing(crate::recent::MARK.into());
+    }
+
+    /// поиск по имени в этой папке и вложенных; результаты — список, как у «недавних»
+    pub fn go_search(&mut self, q: String) {
+        let q = q.trim().to_string();
+        if q.is_empty() || q == crate::recent::MARK {
+            return;
+        }
+        self.go_listing(q);
+    }
+
+    pub(crate) fn go_listing(&mut self, search: String) {
         let v = self.vm();
         if !v.trash && v.search.is_none() {
             v.back.push(v.dir.clone());
         }
         v.trash = false;
-        v.search = Some(crate::recent::MARK.into());
+        v.search = Some(search);
         v.all.clear();
         v.items.clear();
         v.sel.clear();
@@ -534,6 +547,23 @@ mod tests {
         assert_eq!(got, ["new.txt", "old.txt"], "the vanished file is not listed");
         assert!(fm.v().search.is_some());
         fm.back();
+        assert!(fm.v().search.is_none());
+        assert_eq!(fm.v().dir, root);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_deep_search_lists_matches_from_subfolders_and_up_returns_to_the_folder() {
+        let (mut fm, root) = fm_in(&["top.txt"], &["a/b"]);
+        std::fs::write(root.join("a/b/top-secret.txt"), "x").unwrap();
+        std::fs::write(root.join("a/other.png"), "x").unwrap();
+        fm.go_search("  top ".into());
+        assert_eq!(names(&mut fm), ["top-secret.txt", "top.txt"]);
+        assert_eq!(fm.v().search.as_deref(), Some("top"));
+        assert!(fm.title().contains("top"));
+        fm.go_search("   ".into());
+        assert_eq!(fm.v().search.as_deref(), Some("top"), "an empty query changes nothing");
+        fm.up();
         assert!(fm.v().search.is_none());
         assert_eq!(fm.v().dir, root);
         let _ = std::fs::remove_dir_all(root);

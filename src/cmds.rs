@@ -315,6 +315,34 @@ impl Fm {
             }
             Cmd::GoTrash => self.go_trash(),
             Cmd::GoRecent => self.go_recent(),
+            Cmd::Dupes => {
+                if self.v().trash || self.v().search.is_some() {
+                    self.toast(crate::i18n::tr("сначала откройте папку, где искать"));
+                } else {
+                    self.go_listing(crate::dupes::MARK.into());
+                    self.toast(crate::i18n::tr("ничего не удаляется само: выделите лишние и нажмите Delete"));
+                }
+            }
+            Cmd::SelectExtras => {
+                let v = self.vm();
+                if v.search.as_deref() == Some(crate::dupes::MARK) {
+                    let items: Vec<&crate::fsx::Entry> = v.items.iter().map(|&k| &v.all[k]).collect();
+                    let x = crate::dupes::extras(&items);
+                    v.sel = x.into_iter().collect();
+                }
+            }
+            Cmd::SearchDeep => {
+                let q = self.filter_f.text.clone();
+                if q.trim().is_empty() {
+                    self.focus = Focus::Filter;
+                    self.toast(crate::i18n::tr("введите имя и нажмите Shift+Enter: поиск во вложенных папках"));
+                } else if self.v().trash || self.v().search.is_some() {
+                    self.toast(crate::i18n::tr("сначала откройте папку, где искать"));
+                } else {
+                    self.focus = Focus::Content;
+                    self.go_search(q);
+                }
+            }
             Cmd::Go(p) => self.go(p),
             Cmd::DropMove(s, d) => self.job(ops::Kind::Move, s, d, String::new()),
             Cmd::DropCopy(s, d) => self.job(ops::Kind::Copy, s, d, String::new()),

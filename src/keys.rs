@@ -136,6 +136,7 @@ impl Fm {
                         self.apply_filter();
                         self.focus = Focus::Content;
                     }
+                    Keysym::Return | Keysym::KP_Enter if k.shift => self.run(Cmd::SearchDeep),
                     Keysym::Return | Keysym::KP_Enter | Keysym::Down => {
                         self.focus = Focus::Content;
                         if !self.v().items.is_empty() {
@@ -279,6 +280,7 @@ impl Fm {
                 K_Z => self.run(Cmd::Undo),
                 K_H => self.run(Cmd::Hidden),
                 K_L => self.edit_path(),
+                K_F if s => self.run(Cmd::SearchDeep),
                 K_F => self.focus = Focus::Filter,
                 K_T => self.run(Cmd::NewTab),
                 K_W => self.run(Cmd::CloseTab),

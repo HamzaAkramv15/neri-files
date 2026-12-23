@@ -15,6 +15,11 @@ one binary of a few megabytes, about ten megabytes of memory, open in a blink. P
 
 - Tabs and two panes side by side, a grid with thumbnails or a list, natural name order, undo.
 - Copy, move and trash in the background with progress; archives through `bsdtar`.
+- Search in subfolders: type a name (or a pattern with `*` and `?`, or kinds like `sunset :images`) in the filter field and
+  press Shift+Enter, or Ctrl+Shift+F. Results (up to 2000, hidden files only when shown) are a list with the folder of each;
+  Back or Up returns.
+- Find duplicate files (menu on empty space): groups by size, then by content, checked byte for byte; hard links are not
+  copies. Nothing is deleted by itself: "select extra copies" keeps the oldest of each group selected-out, then Delete moves the rest to the trash.
 - Recent files (right-click menu on empty space, "recent"): the shared freedesktop list `recently-used.xbel`, read-only.
 - Properties show size (folders counted in the background), owner, times and editable permissions.
 - Drives, phones (MTP), cameras (PTP), iPhones, encrypted drives and network places (SMB, SFTP,

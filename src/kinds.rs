@@ -69,7 +69,7 @@ mod tests {
     use super::*;
 
     fn e(name: &str, dir: bool, mime: &'static str) -> Entry {
-        Entry { name: name.into(), path: name.into(), dir, link: false, broken: false, size: 0, mtime: 0, mode: 0, uid: 0, gid: 0, hidden: false, mime, orig: None, deleted: 0, place: None }
+        Entry { name: name.into(), path: name.into(), dir, link: false, broken: false, size: 0, mtime: 0, mode: 0, uid: 0, gid: 0, hidden: false, mime, orig: None, deleted: 0, place: None, group: 0 }
     }
 
     #[test]
