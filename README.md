@@ -15,6 +15,8 @@ one binary of a few megabytes, about ten megabytes of memory, open in a blink. P
 
 - Tabs and two panes side by side, a grid with thumbnails or a list, natural name order, undo.
 - Copy, move and trash in the background with progress; archives through `bsdtar`.
+- Recent files (right-click menu on empty space, "recent"): the shared freedesktop list `recently-used.xbel`, read-only.
+- Properties show size (folders counted in the background), owner, times and editable permissions.
 - Drives, phones (MTP), cameras (PTP), iPhones, encrypted drives and network places (SMB, SFTP,
   FTP, WebDAV, NFS) in the sidebar; «connect to a server» remembers the address, never the password.
 - The file dialog of browsers, Telegram and every GTK or Qt app through `xdg-desktop-portal`, and

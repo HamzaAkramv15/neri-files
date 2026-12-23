@@ -39,6 +39,7 @@ mod ops;
 mod picons;
 mod places;
 mod portal;
+mod recent;
 mod remote;
 mod shot;
 mod thumbs;

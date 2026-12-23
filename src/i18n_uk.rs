@@ -224,6 +224,7 @@ const UK: &[(&str, &str)] = &[
     ("this name is taken", "ця назва зайнята"),
     ("thumbnails", "мініатюри"),
     ("today {}", "сьогодні {}"),
+    ("recent", "нещодавні"),
     ("trash", "кошик"),
     ("trash is empty", "кошик порожній"),
     ("trash is not available", "кошик недоступний"),

@@ -128,6 +128,15 @@ impl Sort {
 /// «естественное» сравнение: file2 < file10 (neri-px)
 pub use crate::paths::natural;
 
+/// по какому времени сортировать: у корзины — позднее из «изменён» и «удалён»; у «недавних» (там `place`) — когда открыт
+fn time_key(e: &Entry) -> i64 {
+    if e.place.is_some() && e.deleted > 0 {
+        e.deleted
+    } else {
+        e.mtime.max(e.deleted)
+    }
+}
+
 pub fn sort(v: &mut [Entry], by: Sort, desc: bool, dirs_first: bool) {
     v.sort_by(|a, b| {
         if dirs_first && a.dir != b.dir {
@@ -136,7 +145,7 @@ pub fn sort(v: &mut [Entry], by: Sort, desc: bool, dirs_first: bool) {
         let o = match by {
             Sort::Name => natural(&a.name, &b.name),
             Sort::Size => a.size.cmp(&b.size).then_with(|| natural(&a.name, &b.name)),
-            Sort::Time => a.mtime.max(a.deleted).cmp(&b.mtime.max(b.deleted)).then_with(|| natural(&a.name, &b.name)),
+            Sort::Time => time_key(a).cmp(&time_key(b)).then_with(|| natural(&a.name, &b.name)),
             Sort::Kind => ext(&a.name).cmp(&ext(&b.name)).then(a.mime.cmp(b.mime)).then_with(|| natural(&a.name, &b.name)),
         };
         if desc {

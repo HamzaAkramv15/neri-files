@@ -82,6 +82,27 @@ impl Fm {
         }
     }
 
+    /// «недавние»: список из recently-used.xbel в окне панели (как поиск: назад и вверх возвращают в папку)
+    pub fn go_recent(&mut self) {
+        let v = self.vm();
+        if !v.trash && v.search.is_none() {
+            v.back.push(v.dir.clone());
+        }
+        v.trash = false;
+        v.search = Some(crate::recent::MARK.into());
+        v.all.clear();
+        v.items.clear();
+        v.sel.clear();
+        v.cur = None;
+        v.scroll = 0.0;
+        v.target = 0.0;
+        v.rename = None;
+        v.filter.clear();
+        self.filter_f.clear();
+        self.load_active();
+        self.fx.push(Fx::Title(self.title()));
+    }
+
     pub fn go_trash(&mut self) {
         let v = self.vm();
         if !v.trash && v.search.is_none() {
@@ -485,6 +506,36 @@ mod tests {
         fm.vm().rename.as_mut().unwrap().f.set(&"n".repeat(300));
         fm.finish_rename();
         assert!(root.join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_recent_view_lists_existing_files_newest_first_and_back_returns_to_the_folder() {
+        let _env = crate::ops::ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut fm, root) = fm_in(&["old.txt", "new.txt"], &[]);
+        let share = root.join("share");
+        std::fs::create_dir_all(&share).unwrap();
+        let old_home = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", &share);
+        let xbel = format!(
+            "<xbel><bookmark href=\"file://{r}/old.txt\" visited=\"2026-12-01T10:00:00Z\"></bookmark><bookmark href=\"file://{r}/gone.txt\" visited=\"2026-12-08T10:00:00Z\"></bookmark><bookmark href=\"file://{r}/new.txt\" visited=\"2026-12-09T10:00:00Z\"></bookmark></xbel>",
+            r = root.display()
+        );
+        std::fs::write(share.join("recently-used.xbel"), xbel).unwrap();
+        fm.go_recent();
+        fm.cfg.sort = "time".into();
+        fm.cfg.desc = true;
+        fm.refilter_all();
+        let got = names(&mut fm);
+        match old_home {
+            Some(v) => std::env::set_var("XDG_DATA_HOME", v),
+            None => std::env::remove_var("XDG_DATA_HOME"),
+        }
+        assert_eq!(got, ["new.txt", "old.txt"], "the vanished file is not listed");
+        assert!(fm.v().search.is_some());
+        fm.back();
+        assert!(fm.v().search.is_none());
+        assert_eq!(fm.v().dir, root);
         let _ = std::fs::remove_dir_all(root);
     }
 }

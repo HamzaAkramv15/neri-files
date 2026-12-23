@@ -144,6 +144,7 @@ pub fn main_menu(fm: &mut Fm) -> Vec<MItem> {
         MItem::sub("создать", "plus", new_items()),
         MItem::sub("вид", "eye", view_items(fm)),
         MItem::new("поиск", "search", "ctrl+f", Cmd::Search),
+        MItem::new("недавние", "clock", "", Cmd::GoRecent),
         MItem::new("корзина", "trash", "", Cmd::GoTrash),
         MItem::new("что занимает место", "gauge", "", Cmd::Storage),
         MItem::sep(),

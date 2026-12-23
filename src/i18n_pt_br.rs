@@ -211,6 +211,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("this name is taken", "este nome já está em uso"),
     ("thumbnails", "miniaturas"),
     ("trash", "lixeira"),
+    ("recent", "recentes"),
     ("trash is empty", "a lixeira está vazia"),
     ("trash is not available", "a lixeira não está disponível"),
     ("type", "tipo"),

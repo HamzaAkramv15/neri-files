@@ -224,6 +224,7 @@ const FR: &[(&str, &str)] = &[
     ("this name is taken", "ce nom est pris"),
     ("thumbnails", "miniatures"),
     ("today {}", "aujourd'hui {}"),
+    ("recent", "récents"),
     ("trash", "corbeille"),
     ("trash is empty", "la corbeille est vide"),
     ("trash is not available", "la corbeille n'est pas disponible"),

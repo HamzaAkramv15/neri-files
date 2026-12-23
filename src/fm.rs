@@ -138,6 +138,9 @@ impl View {
             return crate::i18n::tr("корзина").to_string();
         }
         if let Some(q) = &self.search {
+            if q == crate::recent::MARK {
+                return crate::i18n::tr("недавние").to_string();
+            }
             return crate::tf!("поиск «{}»", "search “{}”", "pesquisar “{}”", q);
         }
         if self.dir == crate::paths::home() {
@@ -223,6 +226,7 @@ pub enum Cmd {
     Wallpaper,
     Run,
     GoTrash,
+    GoRecent,
     Go(PathBuf),
     /// перетащили: что и куда
     DropMove(Vec<PathBuf>, PathBuf),
@@ -673,8 +677,9 @@ impl Fm {
         v.loading = true;
         v.err = None;
         let (id, gen, dir, trash) = (v.id, v.gen, v.dir.clone(), v.trash);
+        let recent = v.search.as_deref() == Some(crate::recent::MARK);
         self.watch_dirty = true;
-        let work = move || (if trash { Ok(crate::trash::list()) } else { fsx::list(&dir) }, fsx::disk_free(&dir));
+        let work = move || (if trash { Ok(crate::trash::list()) } else if recent { Ok(crate::recent::list()) } else { fsx::list(&dir) }, fsx::disk_free(&dir));
         match &self.tx {
             Some(tx) => {
                 let tx = tx.clone();

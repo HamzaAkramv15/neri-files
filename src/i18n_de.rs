@@ -224,6 +224,7 @@ const DE: &[(&str, &str)] = &[
     ("this name is taken", "dieser Name ist vergeben"),
     ("thumbnails", "Vorschaubilder"),
     ("today {}", "heute {}"),
+    ("recent", "zuletzt"),
     ("trash", "Papierkorb"),
     ("trash is empty", "Papierkorb ist leer"),
     ("trash is not available", "Papierkorb nicht verfügbar"),

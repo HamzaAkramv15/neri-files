@@ -159,6 +159,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("дом", "home"),
     ("места", "places"),
     ("корзина", "trash"),
+    ("недавние", "recent"),
     ("устройства", "devices"),
     ("не подключён", "not mounted"),
     ("читаю", "reading"),

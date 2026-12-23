@@ -314,6 +314,7 @@ impl Fm {
                 }
             }
             Cmd::GoTrash => self.go_trash(),
+            Cmd::GoRecent => self.go_recent(),
             Cmd::Go(p) => self.go(p),
             Cmd::DropMove(s, d) => self.job(ops::Kind::Move, s, d, String::new()),
             Cmd::DropCopy(s, d) => self.job(ops::Kind::Copy, s, d, String::new()),
