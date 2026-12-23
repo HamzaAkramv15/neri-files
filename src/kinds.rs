@@ -6,13 +6,13 @@ use crate::fsx::Entry;
 
 /// виды: ключ, слова, которыми его называют (по-английски и по-русски)
 const KINDS: &[(&str, &[&str])] = &[
-    ("image", &[":image", ":images", ":img", ":картинки", ":картинка", ":фото"]),
-    ("video", &[":video", ":videos", ":видео"]),
-    ("audio", &[":audio", ":music", ":музыка", ":аудио"]),
-    ("doc", &[":doc", ":docs", ":document", ":documents", ":документы", ":документ"]),
-    ("archive", &[":archive", ":archives", ":zip", ":архивы", ":архив"]),
-    ("code", &[":code", ":src", ":код"]),
-    ("folder", &[":folder", ":folders", ":dir", ":папки", ":папка"]),
+    ("image", &[":image", ":images", ":img", ":картинки", ":картинка", ":фото"]), // i18n-ok
+    ("video", &[":video", ":videos", ":видео"]), // i18n-ok
+    ("audio", &[":audio", ":music", ":музыка", ":аудио"]), // i18n-ok
+    ("doc", &[":doc", ":docs", ":document", ":documents", ":документы", ":документ"]), // i18n-ok
+    ("archive", &[":archive", ":archives", ":zip", ":архивы", ":архив"]), // i18n-ok
+    ("code", &[":code", ":src", ":код"]), // i18n-ok
+    ("folder", &[":folder", ":folders", ":dir", ":папки", ":папка"]), // i18n-ok
 ];
 
 /// «имя :видео :картинки» → (виды, оставшийся текст); слово с двоеточием, не называющее вид, остаётся в тексте
@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn kinds_are_taken_from_the_query_and_the_rest_stays_a_name() {
         assert_eq!(parse_query("report :docs"), (vec!["doc"], "report".to_string()));
-        assert_eq!(parse_query(":картинки :видео sunset"), (vec!["image", "video"], "sunset".to_string()));
+        assert_eq!(parse_query(":картинки :видео sunset"), (vec!["image", "video"], "sunset".to_string())); // i18n-ok
         assert_eq!(parse_query(":img :IMAGES"), (vec!["image"], String::new()), "the same kind twice, any case");
         assert_eq!(parse_query("a:b :unknown"), (vec![], "a:b :unknown".to_string()), "an unknown word with a colon is part of the name");
         assert_eq!(parse_query(""), (vec![], String::new()));

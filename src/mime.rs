@@ -175,6 +175,18 @@ pub fn ancestry(m: &'static str) -> Vec<&'static str> {
     out
 }
 
+/// the Neri app that shows a file for a quick look (Space): the Viewer for a picture, the Player for a video or a song; nothing for the rest
+pub fn quick_look_app(dir: bool, kind: Kind) -> Option<&'static str> {
+    if dir {
+        return None;
+    }
+    match kind {
+        Kind::Image => Some("neri-view"),
+        Kind::Video | Kind::Audio => Some("neri-play"),
+        _ => None,
+    }
+}
+
 /// группа для значка и подписи
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -404,5 +416,19 @@ impl Apps {
         }
         let _ = crate::paths::write_atomic(&p, &(out.join("\n") + "\n"));
         self.defaults = read_list("[Default Applications]");
+    }
+}
+
+#[cfg(test)]
+mod quick_look_tests {
+    use super::*;
+
+    #[test]
+    fn space_picks_the_app_that_shows_the_file() {
+        assert_eq!(quick_look_app(false, Kind::Image), Some("neri-view"));
+        assert_eq!(quick_look_app(false, Kind::Video), Some("neri-play"));
+        assert_eq!(quick_look_app(false, Kind::Audio), Some("neri-play"));
+        assert_eq!(quick_look_app(false, Kind::Pdf), None, "no reader yet: nothing is opened");
+        assert_eq!(quick_look_app(true, Kind::Image), None, "a folder is never quick-looked");
     }
 }

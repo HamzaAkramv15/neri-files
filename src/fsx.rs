@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(stem_len("A.TAR.XZ", false), 1);
         assert_eq!(stem_len(".bashrc", false), 7);
         assert_eq!(stem_len("v1.2.dir", true), 8);
-        assert_eq!(stem_len("снимок.png", false), 6, "counted in characters, not bytes");
+        assert_eq!(stem_len("снимок.png", false), 6, "counted in characters, not bytes"); // i18n-ok
     }
 }
 

@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn only_a_case_change_of_the_same_file_may_take_an_existing_name() {
         assert!(case_only_rename("a.txt", "A.txt", true));
-        assert!(case_only_rename("Фото.jpg", "фото.jpg", true));
+        assert!(case_only_rename("Фото.jpg", "фото.jpg", true)); // i18n-ok
         assert!(!case_only_rename("a.txt", "A.txt", false), "a different file with that name: refuse");
         assert!(!case_only_rename("a.txt", "b.txt", true), "another name is not a case change");
         assert!(!case_only_rename("a.txt", "a.txt", true));
