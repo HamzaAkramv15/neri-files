@@ -11,23 +11,37 @@ pub const MAX_HITS: usize = 2000;
 /// столько записей просматриваем, не больше
 pub const MAX_SEEN: usize = 400_000;
 
-/// (найденное, оборвано ли потолком)
+/// всё сразу: (найденное, оборвано ли потолком)
 pub fn find(dir: &Path, query: &str, hidden: bool, stop: &AtomicBool) -> (Vec<Entry>, bool) {
+    let mut all = vec![];
+    let cut = find_stream(dir, query, hidden, stop, &mut |b| all.extend(b));
+    (all, cut)
+}
+
+/// порциями: `emit` получает найденное, пока поиск идёт (по 64 записи или раз в 150 мс); true — оборвано потолком
+pub fn find_stream(dir: &Path, query: &str, hidden: bool, stop: &AtomicBool, emit: &mut dyn FnMut(Vec<Entry>)) -> bool {
     let (kinds, text) = crate::kinds::parse_query(query);
     let text = text.to_lowercase();
     let glob = text.contains('*') || text.contains('?');
     let mut out: Vec<Entry> = vec![];
+    let mut total = 0usize;
+    let mut last = std::time::Instant::now();
     let mut seen = 0usize;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
             if stop.load(Ordering::Relaxed) {
-                return (out, false);
+                return false;
             }
             seen += 1;
             if seen > MAX_SEEN {
-                return (out, true);
+                emit(std::mem::take(&mut out));
+                return true;
+            }
+            if !out.is_empty() && (out.len() >= 64 || last.elapsed().as_millis() >= 150) {
+                emit(std::mem::take(&mut out));
+                last = std::time::Instant::now();
             }
             let name = e.file_name().to_string_lossy().to_string();
             if !hidden && name.starts_with('.') {
@@ -45,13 +59,16 @@ pub fn find(dir: &Path, query: &str, hidden: bool, stop: &AtomicBool) -> (Vec<En
             if hit {
                 en.place = Some(d.clone());
                 out.push(en);
-                if out.len() >= MAX_HITS {
-                    return (out, true);
+                total += 1;
+                if total >= MAX_HITS {
+                    emit(std::mem::take(&mut out));
+                    return true;
                 }
             }
         }
     }
-    (out, false)
+    emit(out);
+    false
 }
 
 #[cfg(test)]
@@ -118,5 +135,26 @@ mod tests {
     #[test]
     fn a_missing_or_locked_folder_is_not_a_crash() {
         assert!(find(Path::new("/nonexistent-neri"), "a", false, &AtomicBool::new(false)).0.is_empty());
+    }
+
+    #[test]
+    fn results_arrive_in_batches_while_the_walk_runs_and_add_up_to_the_same_set() {
+        let r = neri_px::paths::private_tmp("search-stream").unwrap();
+        for i in 0..200 {
+            std::fs::write(r.join(format!("hit{i}")), b"").unwrap();
+        }
+        let mut batches: Vec<usize> = vec![];
+        let mut all: Vec<String> = vec![];
+        let cut = find_stream(&r, "hit", false, &AtomicBool::new(false), &mut |b| {
+            batches.push(b.len());
+            all.extend(b.into_iter().map(|e| e.name));
+        });
+        assert!(!cut);
+        assert!(batches.len() >= 3, "{batches:?}");
+        assert!(batches.iter().all(|&n| n <= 64));
+        assert_eq!(all.len(), 200);
+        let (one, _) = find(&r, "hit", false, &AtomicBool::new(false));
+        assert_eq!(one.len(), 200);
+        let _ = std::fs::remove_dir_all(r);
     }
 }

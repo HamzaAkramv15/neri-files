@@ -392,6 +392,7 @@ impl App {
             }
             Ev::Fm(m) => match m {
                 Msg::Listed { view, gen, res, free } => self.fm.on_listed(view, gen, res, free),
+                Msg::Found { view, gen, items, done } => self.fm.on_found(view, gen, items, done),
                 Msg::Changed(p) => {
                     self.fm.changed.insert(p, Instant::now());
                     // тик сейчас редкий: перечитать через 150 мс, а не через секунду

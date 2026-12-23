@@ -23,6 +23,8 @@ pub enum Msg {
     /// папка прочитана; свободное место её диска меряется там же, в нити (statvfs сетевой папки
     /// может висеть — окно не должно)
     Listed { view: u32, gen: u32, res: Result<Vec<Entry>, String>, free: Option<(u64, u64)> },
+    /// порция результатов поиска; done — поиск кончился
+    Found { view: u32, gen: u32, items: Vec<Entry>, done: bool },
     Changed(PathBuf),
     Thumb(PathBuf, i32, Option<Img>),
     Op(ops::Ev),
@@ -85,6 +87,8 @@ pub struct View {
     /// выделить после перечитывания (новая папка, вставленное)
     pub pending_sel: Vec<PathBuf>,
     pub free: Option<(u64, u64)>,
+    /// остановка поиска этой панели (у каждой панели свой)
+    pub stop: Arc<AtomicBool>,
 }
 
 impl View {
@@ -114,6 +118,7 @@ impl View {
             band: None,
             pending_sel: vec![],
             free: None,
+            stop: Arc::new(AtomicBool::new(false)),
         }
     }
     pub fn item(&self, i: usize) -> Option<&Entry> {
@@ -419,8 +424,6 @@ pub struct Fm {
     pub undo: Vec<Undo>,
     pub path_f: Field,
     pub filter_f: Field,
-    /// остановка поиска по вложенным папкам (новая загрузка гасит прежний)
-    pub search_stop: Arc<AtomicBool>,
     pub focus: Focus,
     /// наш буфер обмена (что скопировали/вырезали из этого окна)
     pub clip: Option<(Vec<PathBuf>, bool)>,
@@ -510,7 +513,6 @@ impl Fm {
             undo: vec![],
             path_f: Field::default(),
             filter_f: Field::default(),
-            search_stop: Arc::new(AtomicBool::new(false)),
             focus: Focus::Content,
             clip: None,
             toast: None,
@@ -693,12 +695,29 @@ impl Fm {
         let dupes = v.search.as_deref() == Some(crate::dupes::MARK);
         let deep = v.search.clone().filter(|q| q != crate::recent::MARK && q != crate::dupes::MARK);
         let hidden = self.cfg.hidden;
-        self.search_stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        let stop = Arc::new(AtomicBool::new(false));
-        self.search_stop = stop.clone();
         self.watch_dirty = true;
-        let work = move || (if trash { Ok(crate::trash::list()) } else if recent { Ok(crate::recent::list()) } else if dupes { Ok(crate::dupes::list(&dir, hidden, &stop)) } else if let Some(q) = deep { Ok(crate::search::find(&dir, &q, hidden, &stop).0) } else { fsx::list(&dir) }, fsx::disk_free(&dir));
+        // у каждого окна-панели свой флаг: новая загрузка этой панели гасит только её прежний поиск
+        let Some(v) = self.tabs.get_mut(t).and_then(|t| t.panes.get_mut(p)) else { return };
+        v.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let stop = Arc::new(AtomicBool::new(false));
+        v.stop = stop.clone();
+        let sync_deep = deep.clone().filter(|_| self.tx.is_none());
+        let (dir2, stop2) = (dir.clone(), stop.clone());
+        let work = move || (if trash { Ok(crate::trash::list()) } else if recent { Ok(crate::recent::list()) } else if dupes { Ok(crate::dupes::list(&dir2, hidden, &stop2)) } else if let Some(q) = sync_deep { Ok(crate::search::find(&dir2, &q, hidden, &stop2).0) } else { fsx::list(&dir2) }, fsx::disk_free(&dir2));
         match &self.tx {
+            Some(tx) if deep.is_some() => {
+                // поиск по вложенным папкам идёт порциями: результаты видны, пока он работает
+                let (tx, q) = (tx.clone(), deep.unwrap_or_default());
+                std::thread::spawn(move || {
+                    let send = |items: Vec<Entry>, done: bool| {
+                        let _ = tx.send(Msg::Found { view: id, gen, items, done });
+                    };
+                    crate::search::find_stream(&dir, &q, hidden, &stop, &mut |b| send(b, false));
+                    if !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        send(vec![], true);
+                    }
+                });
+            }
             Some(tx) => {
                 let tx = tx.clone();
                 std::thread::spawn(move || {
@@ -710,6 +729,24 @@ impl Fm {
                 let (res, free) = work();
                 self.on_listed(id, gen, res, free);
             }
+        }
+    }
+
+    /// порция поиска: дописать, пересортировать, курсор и выделение остаются на тех же файлах
+    pub fn on_found(&mut self, id: u32, gen: u32, items: Vec<Entry>, done: bool) {
+        let cfg = self.cfg.clone();
+        let pickf = self.pick_filter();
+        let Some(v) = self.view_by_id(id) else { return };
+        if v.gen != gen {
+            return;
+        }
+        let cur = v.cur_entry().map(|e| e.path.clone());
+        v.all.extend(items);
+        refilter(v, &cfg, pickf.as_ref());
+        v.cur = cur.and_then(|c| v.items.iter().position(|&k| v.all[k].path == c));
+        if done {
+            v.loading = false;
+            v.born = Instant::now();
         }
     }
 

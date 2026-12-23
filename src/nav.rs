@@ -370,6 +370,7 @@ mod tests {
 
     use super::*;
     use crate::fm::Fm;
+    use std::sync::Arc;
 
     /// окно файлов без экрана: папка с файлами, чтение сразу
     fn fm_in(names: &[&str], dirs: &[&str]) -> (Fm, PathBuf) {
@@ -566,6 +567,51 @@ mod tests {
         fm.up();
         assert!(fm.v().search.is_none());
         assert_eq!(fm.v().dir, root);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn reloading_one_pane_does_not_stop_the_search_of_the_other_and_a_reload_stops_its_own() {
+        use std::sync::atomic::Ordering;
+        let (mut fm, root) = fm_in(&["a"], &[]);
+        fm.run(crate::fm::Cmd::Split);
+        assert!(fm.tabs[fm.tab].panes.len() >= 2);
+        let t = fm.tab;
+        fm.load(t, 0);
+        fm.load(t, 1);
+        let first = fm.tabs[t].panes[0].stop.clone();
+        let second = fm.tabs[t].panes[1].stop.clone();
+        assert!(!Arc::ptr_eq(&first, &second), "each pane has its own flag");
+        fm.load(t, 1);
+        assert!(second.load(Ordering::Relaxed), "a reload stops the old walk of the same pane");
+        assert!(!first.load(Ordering::Relaxed), "and leaves the other pane's walk alone");
+        fm.load(t, 0);
+        assert!(first.load(Ordering::Relaxed));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn found_batches_add_up_keep_the_cursor_and_ignore_a_stale_generation() {
+        let (mut fm, root) = fm_in(&["x"], &[]);
+        fm.go_search("q".into());
+        let (id, gen) = (fm.v().id, fm.v().gen);
+        let mk = |n: &str| {
+            let mut e = fsx::Entry::from_path(&root.join("x")).unwrap();
+            e.name = n.into();
+            e.path = root.join(n);
+            e
+        };
+        fm.vm().loading = true;
+        fm.on_found(id, gen, vec![mk("b")], false);
+        fm.select_only(0);
+        fm.on_found(id, gen, vec![mk("a"), mk("c")], false);
+        assert_eq!(names(&mut fm), ["a", "b", "c"]);
+        assert_eq!(fm.v().cur_entry().map(|e| e.name.clone()), Some("b".into()), "the cursor stays on the same file");
+        assert!(fm.v().loading);
+        fm.on_found(id, gen + 7, vec![mk("zz")], true);
+        assert_eq!(names(&mut fm).len(), 3, "a batch of an old search is dropped");
+        fm.on_found(id, gen, vec![], true);
+        assert!(!fm.v().loading);
         let _ = std::fs::remove_dir_all(root);
     }
 }
