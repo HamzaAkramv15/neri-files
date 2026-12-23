@@ -547,7 +547,21 @@ mod tests {
     /// замена файла: пока копия не целая, старый на месте; целая встаёт одним rename, временных следов нет
     #[test]
     fn replacing_a_file_never_loses_the_old_one() {
+        // старый файл уходит в корзину: своя, и не мешаем проверкам, что тоже подменяют XDG_DATA_HOME
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let dir = neri_px::paths::private_tmp("ops-swap").expect("tmp");
+        let old_home = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", dir.join("share"));
+        struct Restore(Option<std::ffi::OsString>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                match &self.0 {
+                    Some(v) => std::env::set_var("XDG_DATA_HOME", v),
+                    None => std::env::remove_var("XDG_DATA_HOME"),
+                }
+            }
+        }
+        let _restore = Restore(old_home);
         let (a, b) = (dir.join("a"), dir.join("b"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();

@@ -315,6 +315,14 @@ impl Fm {
             }
             Cmd::GoTrash => self.go_trash(),
             Cmd::GoRecent => self.go_recent(),
+            Cmd::Tag(n) => {
+                let t = self.v().targets();
+                if !t.is_empty() && !self.v().trash {
+                    if let Err(e) = self.tags.set(&t, n) {
+                        self.toast(e);
+                    }
+                }
+            }
             Cmd::Dupes => {
                 if self.v().trash || self.v().search.is_some() {
                     self.toast(crate::i18n::tr("сначала откройте папку, где искать"));

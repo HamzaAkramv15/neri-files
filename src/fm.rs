@@ -239,6 +239,8 @@ pub enum Cmd {
     SearchDeep,
     /// одинаковые файлы в этой папке и вложенных
     Dupes,
+    /// цветная метка выделенным (None — снять)
+    Tag(Option<u8>),
     /// в списке одинаковых: выделить все, кроме первой (старейшей) в каждой группе
     SelectExtras,
     Go(PathBuf),
@@ -424,6 +426,7 @@ pub struct Fm {
     pub undo: Vec<Undo>,
     pub path_f: Field,
     pub filter_f: Field,
+    pub tags: crate::tags::Tags,
     pub focus: Focus,
     /// наш буфер обмена (что скопировали/вырезали из этого окна)
     pub clip: Option<(Vec<PathBuf>, bool)>,
@@ -513,6 +516,7 @@ impl Fm {
             undo: vec![],
             path_f: Field::default(),
             filter_f: Field::default(),
+            tags: crate::tags::Tags::load(),
             focus: Focus::Content,
             clip: None,
             toast: None,

@@ -95,6 +95,12 @@ pub fn for_items(fm: &mut Fm) -> Vec<MItem> {
     }
     m.push(MItem::sub("сжать", "zip", vec![MItem::new(".zip", "", "", Cmd::Compress("zip")), MItem::new(".tar.zst", "", "", Cmd::Compress("tar.zst")), MItem::new(".tar.gz", "", "", Cmd::Compress("tar.gz")), MItem::new(".7z", "", "", Cmd::Compress("7z"))]));
     m.push(MItem::new("создать ссылку", "", "", Cmd::Link));
+    if !fm.v().trash {
+        let mut tg: Vec<MItem> = crate::tags::NAMES.iter().enumerate().map(|(i, n)| MItem::new(n, "", "", Cmd::Tag(Some(i as u8 + 1)))).collect();
+        tg.push(MItem::sep());
+        tg.push(MItem::new("без метки", "", "", Cmd::Tag(None)));
+        m.push(MItem::sub("цветная метка", "", tg));
+    }
     if one && k == Kind::Image {
         if fm.look.can_set_wallpaper() {
             m.push(MItem::new("сделать обоями", "image", "", Cmd::Wallpaper));

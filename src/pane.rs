@@ -208,6 +208,7 @@ pub(crate) fn grid_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, sel: bool, c
             picons::draw(&mut ui.cv, &t, mime::kind(e.mime), sp, ix, iy, u, picons::Look { dim, link: e.link, selected: sel });
         }
     }
+    tag_dot(ui, fm, e, ix + icon - 6, iy + icon - 6);
     let lr = R::new(r.x + 6, iy + icon + 6, r.w - 12, r.h - icon - 16);
     if rn.is_some() {
         // поле рисует pane() поверх всего (rename_rect)
@@ -310,8 +311,16 @@ pub fn list_cols(r: R) -> Cols {
     Cols { name: (x, name_w), size: (x + name_w, size_w), time: (x + name_w + size_w + 16, time_w), kind: (x + name_w + size_w + time_w + 16, kind_w) }
 }
 
+/// цветная метка файла: квадратик 8×8 с тёмной каймой на углу значка
+fn tag_dot(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, x: i32, y: i32) {
+    let Some(n) = fm.tags.get(&e.path) else { return };
+    let c = crate::tags::COLORS[(n as usize - 1).min(crate::tags::COLORS.len() - 1)];
+    ui.cv.fill(R::new(x - 1, y - 1, 10, 10), ui.t.bg);
+    ui.cv.fill(R::new(x, y, 8, 8), C(0xff00_0000 | c));
+}
+
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn list_item(ui: &mut Ui, _fm: &Fm, e: &fsx::Entry, r: R, i: usize, sel: bool, cur: bool, hov: bool, cut: bool, drop: bool, rn: Option<&crate::fm::Rename>) {
+pub(crate) fn list_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, i: usize, sel: bool, cur: bool, hov: bool, cut: bool, drop: bool, rn: Option<&crate::fm::Rename>) {
     let t = ui.t;
     let row = R::new(r.x + 4, r.y + 1, r.w - 14, r.h - 2);
     if sel || drop {
@@ -328,6 +337,7 @@ pub(crate) fn list_item(ui: &mut Ui, _fm: &Fm, e: &fsx::Entry, r: R, i: usize, s
     let dim = e.hidden || cut || e.broken;
     let sp = if e.dir { crate::places::special_of(&e.path) } else { Special::None };
     picons::draw(&mut ui.cv, &t, mime::kind(e.mime), sp, cols.name.0 + 4, r.y + (r.h - 16) / 2, 1, picons::Look { dim, link: e.link, selected: sel });
+    tag_dot(ui, fm, e, cols.name.0 + 15, r.y + r.h / 2 + 1);
     let c = if sel { t.text_hi } else if dim { t.text_dim } else { t.text };
     let nr = R::new(cols.name.0 + 28, r.y, cols.name.1 - 32, r.h);
     if rn.is_some() {

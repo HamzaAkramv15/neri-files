@@ -14,6 +14,7 @@
 
 mod setup;
 mod storage;
+mod tags;
 mod act;
 mod app;
 mod archive;

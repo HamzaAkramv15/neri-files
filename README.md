@@ -20,6 +20,8 @@ one binary of a few megabytes, about ten megabytes of memory, open in a blink. P
   Back or Up returns.
 - Find duplicate files (menu on empty space): groups by size, then by content, checked byte for byte; hard links are not
   copies. Nothing is deleted by itself: "select extra copies" keeps the oldest of each group selected-out, then Delete moves the rest to the trash.
+- Colour labels (context menu, "colour label"): five colours shown as a dot on the icon, kept in `~/.config/neri/files-tags.json`
+  (private, keyed by the full path: renaming or moving outside Files drops the label; vanished files are forgotten).
 - Recent files (right-click menu on empty space, "recent"): the shared freedesktop list `recently-used.xbel`, read-only.
 - Properties show size (folders counted in the background), owner, times and editable permissions.
 - Drives, phones (MTP), cameras (PTP), iPhones, encrypted drives and network places (SMB, SFTP,

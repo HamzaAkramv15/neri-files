@@ -11,7 +11,7 @@ use crate::icons::Icons;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const TARGETS: &[&str] = &["grid", "list", "split", "info", "menu", "menu-bg", "main-menu", "props", "settings", "new-folder", "conflict", "open-with", "pick-save", "pick-open", "trash", "dupes", "search", "rename", "rename-grid", "batch", "filter", "archive", "storage", "empty", "icons", "server", "places", "drag", "unlock"];
+const TARGETS: &[&str] = &["grid", "list", "split", "info", "menu", "menu-bg", "main-menu", "props", "settings", "new-folder", "conflict", "open-with", "pick-save", "pick-open", "trash", "tags", "dupes", "search", "rename", "rename-grid", "batch", "filter", "archive", "storage", "empty", "icons", "server", "places", "drag", "unlock"];
 
 fn fixture(root: &Path) {
     let _ = std::fs::remove_dir_all(root);
@@ -97,7 +97,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut bad = 0;
     for t in &targets {
         let mut cfg = crate::cfg::Cfg { info: false, ..Default::default() };
-        if t == "list" || t == "rename" || t == "trash" || t == "dupes" || t == "search" {
+        if t == "list" || t == "tags" || t == "rename" || t == "trash" || t == "dupes" || t == "search" {
             cfg.view = "list".into();
         }
         if t == "info" {
@@ -214,6 +214,13 @@ pub fn run(args: &[String]) -> i32 {
                     .iter().map(|n| { let mut e = crate::fsx::Entry::from_path(&root.join("notes.txt")).unwrap(); e.name = n.to_string(); e.orig = Some(root.join(n)); e.deleted = crate::fsx::now() - 3600; e }).collect();
                 let cfg = fm.cfg.clone();
                 crate::fm::refilter(fm.vm(), &cfg, None);
+            }
+            "tags" => {
+                // метки только в памяти: файл пользователя не трогаем
+                fm.tags = crate::tags::Tags::default();
+                for (i, n) in ["README.md", "notes.txt", "main.rs", "song.flac", "clip.mkv"].iter().enumerate() {
+                    let _ = fm.tags.set(&[root.join(n)], Some(i as u8 + 1));
+                }
             }
             "dupes" => {
                 let note = std::fs::read(root.join("notes.txt")).unwrap_or_default();
