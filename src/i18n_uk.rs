@@ -143,6 +143,7 @@ const UK: &[(&str, &str)] = &[
     ("new tab", "нова вкладка"),
     ("new window", "нове вікно"),
     ("new window — two panes", "нове вікно — дві панелі"),
+    ("Screenshot", "Знімок"),
     ("no files in the clipboard", "у буфері немає файлів"),
     ("no gio (glib2 / gvfs package)", "немає gio (пакет glib2 / gvfs)"),
     ("no space left on the disk", "на диску не лишилося місця"),

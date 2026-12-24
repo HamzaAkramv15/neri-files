@@ -502,6 +502,36 @@ impl App {
         let mimes: Vec<String> = offer.with_mime_types(|m| m.to_vec());
         let pick = ["x-special/gnome-copied-files", "text/uri-list", "text/plain;charset=utf-8", "text/plain"].into_iter().find(|m| mimes.iter().any(|x| x == m));
         let Some(mime) = pick else {
+            // a screenshot or a picture copied from a browser is image data, not a file: it is pasted as a new picture file
+            if let Some(img) = mimes.iter().find(|m| m.as_str() == "image/png").or_else(|| mimes.iter().find(|m| m.starts_with("image/"))).cloned() {
+                if let Ok(mut pipe) = offer.receive(img.clone()) {
+                    let tx = self.tx.clone();
+                    let _ = self.conn.flush();
+                    std::thread::spawn(move || {
+                        let mut data = vec![];
+                        let _ = pipe.read_to_end(&mut data);
+                        if data.is_empty() {
+                            return;
+                        }
+                        let ext = match img.as_str() {
+                            "image/jpeg" => "jpg",
+                            "image/webp" => "webp",
+                            "image/gif" => "gif",
+                            "image/bmp" => "bmp",
+                            _ => "png",
+                        };
+                        let tm = crate::fsx::local_tm(crate::fsx::now());
+                        let name = format!("{} {:04}-{:02}-{:02} {:02}.{:02}.{ext}", crate::i18n::tr("Снимок"), tm.year, tm.mon, tm.day, tm.hour, tm.min);
+                        let tmp = std::env::temp_dir().join(format!("neri-files-paste-{}", std::process::id()));
+                        let _ = std::fs::create_dir_all(&tmp);
+                        let f = tmp.join(name);
+                        if std::fs::write(&f, &data).is_ok() {
+                            let _ = tx.send(Ev::Paste(dir, vec![f], false));
+                        }
+                    });
+                    return;
+                }
+            }
             self.fm.toast(crate::i18n::tr("в буфере нет файлов"));
             return;
         };

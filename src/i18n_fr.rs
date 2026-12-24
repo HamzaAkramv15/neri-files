@@ -143,6 +143,7 @@ const FR: &[(&str, &str)] = &[
     ("new tab", "nouvel onglet"),
     ("new window", "nouvelle fenêtre"),
     ("new window — two panes", "fenêtre à deux panneaux"),
+    ("Screenshot", "Capture"),
     ("no files in the clipboard", "aucun fichier dans le presse-papiers"),
     ("no gio (glib2 / gvfs package)", "pas de gio (paquet glib2 / gvfs)"),
     ("no space left on the disk", "plus de place sur le disque"),

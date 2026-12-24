@@ -143,6 +143,7 @@ const ES: &[(&str, &str)] = &[
     ("new tab", "pestaña nueva"),
     ("new window", "ventana nueva"),
     ("new window — two panes", "ventana nueva — dos paneles"),
+    ("Screenshot", "Captura"),
     ("no files in the clipboard", "no hay archivos en el portapapeles"),
     ("no gio (glib2 / gvfs package)", "falta gio (paquete glib2 / gvfs)"),
     ("no space left on the disk", "no queda espacio en el disco"),
