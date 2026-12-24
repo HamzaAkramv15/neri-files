@@ -11,6 +11,7 @@ use crate::mime::{self, Kind};
 use crate::picons::{self, Special};
 use crate::places::DevKind;
 use crate::ui::{Cur, Tone};
+use crate::orbit;
 use std::time::Instant;
 
 use crate::pane::{pane, thumb_of};
@@ -23,6 +24,14 @@ pub const INFO_W: i32 = 270;
 pub const PICK_H: i32 = 58;
 pub const ROW_H: i32 = 24;
 pub const HEAD_H: i32 = 24;
+
+pub fn head_h() -> i32 {
+    if orbit::on() {
+        orbit::ROW_H - 4
+    } else {
+        HEAD_H
+    }
+}
 pub const MENU_W: i32 = 236;
 pub const MROW: i32 = 24;
 
@@ -37,6 +46,9 @@ pub struct Lay {
 }
 
 pub fn lay(fm: &Fm, w: i32, h: i32) -> Lay {
+    if orbit::on() {
+        return lay_orbit(fm, w, h);
+    }
     let tool = R::new(0, 0, w, TOOL_H);
     let mut y = TOOL_H;
     let tabs = if fm.tabs.len() > 1 {
@@ -58,6 +70,37 @@ pub fn lay(fm: &Fm, w: i32, h: i32) -> Lay {
     let n = fm.tabv().panes.len() as i32;
     let pw = (x1 - x0) / n.max(1);
     let panes = (0..n).map(|i| R::new(x0 + i * pw, y, if i == n - 1 { x1 - x0 - i * pw } else { pw }, bottom - y)).collect();
+    Lay { tool, tabs, side, panes, info, status, pick }
+}
+
+/// Orbit: the toolbar is a capsule, the sidebar, each pane and the details are cards, with the window margin and one gap between them
+fn lay_orbit(fm: &Fm, w: i32, h: i32) -> Lay {
+    use orbit::*;
+    let tool = R::new(M, M, w - 2 * M, TOOL_H);
+    let mut y = tool.bottom() + M;
+    let tabs = if fm.tabs.len() > 1 {
+        let r = R::new(M, y, w - 2 * M, TAB_H);
+        y += TAB_H + M;
+        Some(r)
+    } else {
+        None
+    };
+    let status = R::new(M, h - STATUS_H - 2, w - 2 * M, STATUS_H);
+    let mut bottom = status.y - 2;
+    let pick = fm.pick.as_ref().map(|_| {
+        bottom -= PICK_H;
+        let r = R::new(M, bottom, w - 2 * M, PICK_H);
+        bottom -= M;
+        r
+    });
+    let bottom = if pick.is_some() { bottom } else { bottom - 2 };
+    let side = (fm.cfg.sidebar && w > 560).then(|| R::new(M, y, SIDE_W, bottom - y));
+    let info = (fm.cfg.info && w > 900).then(|| R::new(w - M - INFO_W, y, INFO_W, bottom - y));
+    let x0 = side.map(|s| s.right() + M).unwrap_or(M);
+    let x1 = info.map(|i| i.x - M).unwrap_or(w - M);
+    let n = fm.tabv().panes.len() as i32;
+    let pw = (x1 - x0 - (n - 1) * M) / n.max(1);
+    let panes = (0..n).map(|i| R::new(x0 + i * (pw + M), y, if i == n - 1 { x1 - x0 - i * (pw + M) } else { pw }, bottom - y)).collect();
     Lay { tool, tabs, side, panes, info, status, pick }
 }
 
@@ -121,7 +164,7 @@ pub fn geo(fm: &Fm, area: R, f: &mut Fonts) -> Geo {
             let cw = (area.w - 16) / cols;
             Geo { area, cols, cw, ch: icon + 14 + 2 * lh + 8, top: 8 }
         }
-        Mode::List => Geo { area, cols: 1, cw: area.w, ch: ROW_H, top: HEAD_H },
+        Mode::List => Geo { area, cols: 1, cw: area.w, ch: if orbit::on() { orbit::ROW_H } else { ROW_H }, top: head_h() },
     }
 }
 
@@ -142,11 +185,23 @@ pub fn max_scroll(fm: &Fm, v: &View) -> f32 {
 pub fn draw(ui: &mut Ui, fm: &Fm, w: i32, h: i32) {
     let t = ui.t;
     // фон: стекло темы, но плотнее панелей шелла — файлы должны читаться
-    ui.cv.clear(t.bg.alpha(t.glass.max(0.86)));
+    let ob = orbit::on();
+    let open = orbit::frame(fm, neri_px::motion::Reveal::Window, neri_px::motion::Group::Window, fm.born, true);
+    if ob {
+        ui.cv.opacity = open.0.alpha;
+    }
+    ui.cv.clear(if ob { orbit::plate(ui) } else { t.bg.alpha(t.glass.max(0.86)) });
     if fm.look.blur {
         ui.cv.blur_rect(R::new(0, 0, w, h), 0);
     }
     let l = lay(fm, w, h);
+    if ob {
+        // the cards sit on the plate: sidebar, every pane, details, the picker bar (the toolbar capsule is drawn with its contents)
+        let fill = orbit::card_fill(ui);
+        for r in l.side.iter().chain(l.panes.iter()).chain(l.info.iter()).chain(l.pick.iter()) {
+            orbit::card(ui, *r, fill);
+        }
+    }
     if let Some(s) = l.side {
         sidebar(ui, fm, s);
     }
@@ -176,6 +231,16 @@ pub fn draw(ui: &mut Ui, fm: &Fm, w: i32, h: i32) {
         menu(ui, fm, m, w, h);
     }
     // проявление окна целиком при открытии
+    if ob {
+        // the shared Window reveal: fade in and grow from 0.92 about the centre (the same as Settings and the power menu)
+        let (fr, running) = open;
+        ui.cv.opacity = 1.0;
+        if running {
+            ui.anim = true;
+            ui.cv.zoom_about(w as f32 / 2.0, h as f32 / 2.0, fr.scale);
+        }
+        return;
+    }
     let k = ease(fm.born, 260.0, fm);
     if k < 1.0 {
         ui.cv.dissolve(k, 2);
@@ -186,31 +251,40 @@ pub fn draw(ui: &mut Ui, fm: &Fm, w: i32, h: i32) {
 // ── панель инструментов ─────────────────────────────────────────────────────
 pub(crate) fn toolbar(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
-    ui.cv.fill(r, t.panel.alpha(0.94));
-    ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), t.border);
+    let ob = orbit::on();
+    if ob {
+        orbit::island(ui, r);
+    } else {
+        ui.cv.fill(r, t.panel.alpha(0.94));
+        ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), t.border);
+    }
     ui.zone(r, Act::Drag, Cur::Default);
     let v = fm.v();
-    let by = r.y + 7;
-    let bs = 30;
-    let mut x = r.x + 8;
+    let bs = if ob { 32 } else { 30 };
+    let by = r.y + (r.h - bs) / 2 - if ob { 0 } else { 1 };
+    let mut x = r.x + if ob { 4 } else { 8 };
     if let Some(p) = &fm.pick {
-        ui.cv.icon(if p.save { "down" } else { "folder" }, x + 2, r.cy() - 7, 2, t.red);
-        x += 22;
+        if ob {
+            orbit::glyph(ui, if p.save { "download" } else { "folder" }, R::new(x + 4, r.y, 20, r.h), 16, orbit::tok(ui).roles.accent);
+        } else {
+            ui.cv.icon(if p.save { "down" } else { "folder" }, x + 2, r.cy() - 7, 2, t.red);
+        }
+        x += if ob { 28 } else { 22 };
         let tw = ui.cv.text_in(ui.f, PX, R::new(x, r.y, 220, r.h), &p.title, t.text);
         x += tw + 14;
     }
     let can_back = !v.back.is_empty() || v.trash || v.search.is_some();
-    ui.button(R::new(x, by, bs, bs), "", "left", Tone::Ghost, false, can_back, Act::Back);
+    gbtn(ui, R::new(x, by, bs, bs), "left", false, can_back, Act::Back);
     x += bs + 2;
-    ui.button(R::new(x, by, bs, bs), "", "right", Tone::Ghost, false, !v.fwd.is_empty(), Act::Fwd);
+    gbtn(ui, R::new(x, by, bs, bs), "right", false, !v.fwd.is_empty(), Act::Fwd);
     x += bs + 2;
-    ui.button(R::new(x, by, bs, bs), "", "up", Tone::Ghost, false, v.dir.parent().is_some() || v.trash, Act::Up);
+    gbtn(ui, R::new(x, by, bs, bs), "up", false, v.dir.parent().is_some() || v.trash, Act::Up);
     x += bs + 8;
     // справа налево: меню, сведения, разделение, вид, поиск
-    let mut rx = r.right() - 8;
+    let mut rx = r.right() - if ob { 4 } else { 8 };
     let rb = |ui: &mut Ui, rx: &mut i32, icon: &str, sel: bool, act: Act| {
         *rx -= bs;
-        ui.button(R::new(*rx, by, bs, bs), "", icon, Tone::Ghost, sel, true, act);
+        gbtn(ui, R::new(*rx, by, bs, bs), icon, sel, true, act);
         *rx -= 2;
     };
     if fm.pick.is_some() {
@@ -222,39 +296,67 @@ pub(crate) fn toolbar(ui: &mut Ui, fm: &Fm, r: R) {
         rb(ui, &mut rx, "tile", fm.tabv().panes.len() > 1, Act::SplitBtn);
     }
     rx -= 4;
-    rb(ui, &mut rx, "lines_", false, Act::ModeBtn(Mode::List));
+    let grid_sel = fm.mode() == Mode::Grid;
+    rb(ui, &mut rx, "lines_", ob && !grid_sel, Act::ModeBtn(Mode::List));
     let list_x = rx + 2;
-    rb(ui, &mut rx, "grid", false, Act::ModeBtn(Mode::Grid));
+    rb(ui, &mut rx, "grid", ob && grid_sel, Act::ModeBtn(Mode::Grid));
     let grid_x = rx + 2;
-    // список рисуем своим глифом: три полосы с точками
-    for k in 0..3 {
-        let yy = by + 9 + k * 5;
-        ui.cv.fill(R::new(list_x + 8, yy, 2, 2), t.text_dim);
-        ui.cv.fill(R::new(list_x + 12, yy, 10, 2), t.text_dim);
+    if ob {
+        // the list glyph: three rounded bars with dots, centred in the 32 px button by the shared helper
+        let ink = if grid_sel { t.text_dim } else { orbit::tok(ui).roles.accent };
+        let g = 16;
+        let cell = R::new(list_x, by, bs, bs);
+        let (gx, gy) = (cell.x + neri_px::vicon::centre(bs, g), cell.y + neri_px::vicon::centre(bs, g));
+        for k in 0..3 {
+            let yy = gy + 2 + k * 5;
+            ui.cv.rounded(R::new(gx, yy, 2, 2), 1, ink);
+            ui.cv.rounded(R::new(gx + 4, yy, g - 4, 2), 1, ink);
+        }
+    } else {
+        // список рисуем своим глифом: три полосы с точками
+        for k in 0..3 {
+            let yy = by + 9 + k * 5;
+            ui.cv.fill(R::new(list_x + 8, yy, 2, 2), t.text_dim);
+            ui.cv.fill(R::new(list_x + 12, yy, 10, 2), t.text_dim);
+        }
+        // отметить текущий вид: черта под кнопкой
+        let sel_x = if grid_sel { grid_x } else { list_x };
+        ui.cv.fill(R::new(sel_x + 6, by + bs + 1, bs - 12, 2), t.red);
     }
-    // отметить текущий вид: черта под кнопкой
-    let sel_x = if fm.mode() == Mode::Grid { grid_x } else { list_x };
-    ui.cv.fill(R::new(sel_x + 6, by + bs + 1, bs - 12, 2), t.red);
-    rx -= 6;
+    rx -= if ob { 4 } else { 6 };
     // поиск: поле фильтра
     let fw = if fm.focus == crate::fm::Focus::Filter || !fm.filter_f.text.is_empty() { 220 } else { 30 };
     let fr = R::new(rx - fw, by, fw, bs);
     if fw > 30 {
-        ui.cv.pxbox(fr, &BoxStyle::new(t.code_bg, if fm.focus == crate::fm::Focus::Filter { t.red } else { t.border }));
-        ui.cv.icon("search", fr.x + 8, fr.cy() - 7, 2, t.text_faint);
+        if ob {
+            orbit::pill(ui, fr, t.code_bg, if fm.focus == crate::fm::Focus::Filter { orbit::tok(ui).border.focus } else { orbit::tok(ui).border.soft });
+            orbit::glyph(ui, "search", R::new(fr.x + 6, fr.y, 20, fr.h), 14, t.text_dim);
+        } else {
+            ui.cv.pxbox(fr, &BoxStyle::new(t.code_bg, if fm.focus == crate::fm::Focus::Filter { t.red } else { t.border }));
+            ui.cv.icon("search", fr.x + 8, fr.cy() - 7, 2, t.text_faint);
+        }
         let inner = R::new(fr.x + 28, fr.y, fr.w - 54, fr.h);
         field_text(ui, inner, &fm.filter_f, "имя или :картинки :видео :код", fm.focus == crate::fm::Focus::Filter);
         ui.zone(fr, Act::FilterField, Cur::Text);
         if !fm.filter_f.text.is_empty() {
-            ui.button(R::new(fr.right() - 24, fr.y + 5, 20, 20), "", "close", Tone::Ghost, false, true, Act::FilterClear);
+            gbtn(ui, R::new(fr.right() - 24, fr.y + 5, 20, 20), "close", false, true, Act::FilterClear);
         }
     } else {
-        ui.button(fr, "", "search", Tone::Ghost, false, true, Act::SearchBtn);
+        gbtn(ui, fr, "search", false, true, Act::SearchBtn);
     }
     rx = fr.x - 8;
     // путь
     let pr = R::new(x, by, (rx - x).max(60), bs);
     path_bar(ui, fm, pr);
+}
+
+/// an icon-only button: the Orbit round one, or the old ghost button
+pub(crate) fn gbtn(ui: &mut Ui, r: R, icon: &str, sel: bool, enabled: bool, act: Act) {
+    if orbit::on() {
+        orbit::icon_btn(ui, r, icon, sel, enabled, act);
+    } else {
+        ui.button(r, "", icon, Tone::Ghost, sel, enabled, act);
+    }
 }
 
 pub(crate) fn field_text(ui: &mut Ui, inner: R, f: &crate::ui::Field, ph: &str, focused: bool) {
@@ -284,7 +386,12 @@ pub(crate) fn path_bar(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
     let v = fm.v();
     let editing = fm.focus == crate::fm::Focus::Path;
-    ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, if editing { t.red } else { t.border }));
+    if orbit::on() {
+        let k = orbit::tok(ui);
+        orbit::pill(ui, r, t.code_bg, if editing { k.border.focus } else { k.border.soft });
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, if editing { t.red } else { t.border }));
+    }
     if editing {
         field_text(ui, R::new(r.x + 10, r.y, r.w - 20, r.h), &fm.path_f, "путь", true);
         ui.zone(r, Act::PathField, Cur::Text);
@@ -326,7 +433,11 @@ pub(crate) fn path_bar(ui: &mut Ui, fm: &Fm, r: R) {
     let mut x = r.x + 6;
     if rel.is_some() {
         // глиф дома есть только в значках файлов — рисуем свой
-        picons_glyph(ui, x + 2, r.cy() - 7, t.red);
+        if orbit::on() {
+            orbit::glyph(ui, "home", R::new(x, r.y, 16, r.h), 14, orbit::tok(ui).roles.accent);
+        } else {
+            picons_glyph(ui, x + 2, r.cy() - 7, t.red);
+        }
         x += 18;
     }
     if first > 0 {
@@ -339,7 +450,11 @@ pub(crate) fn path_bar(ui: &mut Ui, fm: &Fm, r: R) {
         let last = i == parts.len() - 1;
         let hov = ui.hover(cr);
         if hov {
-            ui.cv.fill(cr, t.selection.alpha(0.6));
+            if orbit::on() {
+                orbit::hover(ui, cr);
+            } else {
+                ui.cv.fill(cr, t.selection.alpha(0.6));
+            }
         }
         let c = if last || hov { t.text } else { t.text_dim };
         raw(ui, PX, R::new(x + 6, r.y, wdt - 8, r.h), name, c);
@@ -347,10 +462,14 @@ pub(crate) fn path_bar(ui: &mut Ui, fm: &Fm, r: R) {
             ui.zone(cr, Act::Crumb(p.clone()), Cur::Pointer);
         }
         if !last && name != "/" {
-            // разделитель — пиксельная косая
-            let sx = x + wdt + 3;
-            for k in 0..4 {
-                ui.cv.fill(R::new(sx + 3 - k, r.cy() - 4 + k * 2, 2, 2), t.text_faint);
+            if orbit::on() {
+                orbit::glyph(ui, "chevron-right", R::new(x + wdt - 1, r.y, sep_w, r.h), 10, t.text_faint);
+            } else {
+                // разделитель — пиксельная косая
+                let sx = x + wdt + 3;
+                for k in 0..4 {
+                    ui.cv.fill(R::new(sx + 3 - k, r.cy() - 4 + k * 2, 2, 2), t.text_faint);
+                }
             }
         }
         x += wdt + if name == "/" { 2 } else { sep_w };
@@ -372,6 +491,9 @@ pub(crate) fn picons_glyph(ui: &mut Ui, x: i32, y: i32, c: C) {
 // ── вкладки ─────────────────────────────────────────────────────────────────
 pub(crate) fn tabs(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
+    if orbit::on() {
+        return tabs_orbit(ui, fm, r);
+    }
     ui.cv.fill(r, t.panel.alpha(0.9));
     ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), t.border);
     let n = fm.tabs.len() as i32;
@@ -392,11 +514,38 @@ pub(crate) fn tabs(ui: &mut Ui, fm: &Fm, r: R) {
         ui.cv.icon(if v.trash { "trash" } else { "folder" }, tr.x + 8, tr.cy() - 7, 2, if cur { t.red } else { t.text_faint });
         raw(ui, PX, R::new(tr.x + 28, tr.y, tr.w - 54, tr.h), &title, if cur { t.text } else { t.text_dim });
         if hov || cur {
-            ui.button(R::new(tr.right() - 22, tr.y + 3, 18, tr.h - 6), "", "close", Tone::Ghost, false, true, Act::TabClose(i));
+            gbtn(ui, R::new(tr.right() - 22, tr.y + 3, 18, tr.h - 6), "close", false, true, Act::TabClose(i));
         }
     }
     let nx = r.x + 6 + n * tw;
-    ui.button(R::new(nx, r.y + 3, 26, r.h - 6), "", "plus", Tone::Ghost, false, true, Act::TabNew);
+    gbtn(ui, R::new(nx, r.y + 3, 26, r.h - 6), "plus", false, true, Act::TabNew);
+}
+
+/// Orbit tabs: a row of pills; the open one is tinted with the accent (the Settings page pills)
+fn tabs_orbit(ui: &mut Ui, fm: &Fm, r: R) {
+    let t = ui.t;
+    let k = orbit::tok(ui);
+    let n = fm.tabs.len() as i32;
+    let gap = 4;
+    let tw = ((r.w - 36 - gap * n) / n).min(220);
+    for (i, tab) in fm.tabs.iter().enumerate() {
+        let tr = R::new(r.x + i as i32 * (tw + gap), r.y, tw, r.h);
+        let cur = i == fm.tab;
+        let hov = ui.hover(tr);
+        if cur {
+            orbit::pill(ui, tr, k.tile_on_fill, k.tile_on_border);
+        } else if hov {
+            orbit::pill(ui, tr, k.glass.card_hover, C(0));
+        }
+        let v = &tab.panes[tab.active];
+        ui.zone(tr, Act::Tab(i), Cur::Pointer);
+        orbit::glyph(ui, if v.trash { "trash" } else { "folder" }, R::new(tr.x + 8, tr.y, 18, tr.h), 14, if cur { k.roles.accent } else { t.text_dim });
+        raw(ui, PX, R::new(tr.x + 30, tr.y, tr.w - 56, tr.h), &v.title(), if cur { t.text_hi } else { t.text_dim });
+        if hov || cur {
+            gbtn(ui, R::new(tr.right() - 24, tr.y + (tr.h - 20) / 2, 20, 20), "close", false, true, Act::TabClose(i));
+        }
+    }
+    gbtn(ui, R::new(r.x + n * (tw + gap), r.y + (r.h - 26) / 2, 26, 26), "plus", false, true, Act::TabNew);
 }
 
 // ── места ───────────────────────────────────────────────────────────────────
@@ -404,6 +553,26 @@ pub(crate) fn side_row(ui: &mut Ui, fm: &Fm, r: R, name: &str, sp: Special, acti
     let t = ui.t;
     let hov = ui.hover(r);
     let drop = fm.drop_hint.is_some() && hov;
+    if orbit::on() {
+        let k = orbit::tok(ui);
+        if active {
+            orbit::select(ui, r, true);
+        } else if drop {
+            orbit::pill(ui, r, k.tile_on_fill, k.tile_on_border);
+        } else if hov {
+            orbit::hover(ui, r);
+        }
+        picons::draw(&mut ui.cv, &t, Kind::Dir, sp, r.x + 8, r.y + (r.h - 16) / 2, 1, picons::Look { dim: false, link: false, selected: active });
+        let tr = R::new(r.x + 40, r.y, r.w - 48, r.h);
+        let c = if active { t.text_hi } else { t.text };
+        if translate {
+            ui.text_in(PX, tr, name, c);
+        } else {
+            raw(ui, PX, tr, name, c);
+        }
+        ui.zone(r, act, Cur::Pointer);
+        return;
+    }
     if active {
         ui.cv.pxbox(r, &BoxStyle::new(t.blood.alpha(0.85), C(0)));
         ui.cv.fill(R::new(r.x, r.y + 3, 2, r.h - 6), t.ember);
@@ -435,6 +604,17 @@ pub(crate) fn section(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str, key: &'stati
     let t = ui.t;
     let r = R::new(x - 4, y - 2, w + 8, 20);
     let hov = ui.hover(r);
+    if orbit::on() {
+        // a caption: small, spaced, in the muted text role (the section labels of the Settings cards)
+        let k = orbit::tok(ui);
+        let cap = crate::i18n::tr(s).to_uppercase();
+        ui.cv.text_in(ui.f, PX, R::new(x + 4, y, w - 30, 18), &cap, if hov { t.text_dim } else { k.text_muted.lerp(t.text_dim, 0.5) });
+        if hov || !open {
+            orbit::glyph(ui, if open { "chevron-down" } else { "chevron-right" }, R::new(x + w - 20, y, 16, 18), 10, t.text_faint);
+        }
+        ui.zone(r, Act::Section(key), Cur::Pointer);
+        return y + 24;
+    }
     ui.cv.fill(R::new(x, y + 7, 4, 4), if hov { t.ember } else { t.red });
     ui.text_in(PX, R::new(x + 10, y, w - 30, 18), s, if hov { t.text_dim } else { t.text_faint });
     if hov || !open {
@@ -446,28 +626,39 @@ pub(crate) fn section(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str, key: &'stati
 
 /// высота строки места и устройства в боковой панели
 pub(crate) const SIDE_RH: i32 = 26;
+
+pub(crate) fn side_rh() -> i32 {
+    if orbit::on() {
+        orbit::SIDE_ROW
+    } else {
+        SIDE_RH
+    }
+}
 const DEV_RH: i32 = 36;
 
 /// куда встанет место, которое тянут: номер щели между строками по y курсора
 pub(crate) fn side_slot(fm: &Fm, top: i32, py: f64) -> usize {
-    let k = ((py as i32 - top + SIDE_RH / 2) / SIDE_RH).max(0) as usize;
+    let k = ((py as i32 - top + side_rh() / 2) / side_rh()).max(0) as usize;
     k.min(fm.side.len())
 }
 
 /// верх первой строки мест (с учётом прокрутки): по нему и рисуем, и ловим перетаскивание
 pub(crate) fn side_top(fm: &Fm, r: R) -> i32 {
-    r.y + 10 + 22 - fm.side_scroll
+    r.y + 10 + if orbit::on() { 24 } else { 22 } - fm.side_scroll
 }
 
 pub(crate) fn sidebar(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
-    ui.cv.fill(r, t.panel.alpha(0.6));
-    ui.cv.fill(R::new(r.right() - 1, r.y, 1, r.h), t.border);
+    let ob = orbit::on();
+    if !ob {
+        ui.cv.fill(r, t.panel.alpha(0.6));
+        ui.cv.fill(R::new(r.right() - 1, r.y, 1, r.h), t.border);
+    }
     ui.zone(r, Act::Side, Cur::Default);
     let v = fm.v();
-    let x = r.x + 8;
-    let w = r.w - 16;
-    let rh = SIDE_RH;
+    let x = r.x + if ob { 10 } else { 8 };
+    let w = r.w - if ob { 20 } else { 16 };
+    let rh = side_rh();
     ui.cv.push_clip(r);
     let open = |k: &str| !fm.cfg.collapsed.iter().any(|c| c == k);
     let mut y = section(ui, x, r.y + 10 - fm.side_scroll, w, "места", "places", open("places"));
@@ -541,7 +732,11 @@ pub(crate) fn sidebar(ui: &mut Ui, fm: &Fm, r: R) {
     if full > r.h {
         let th = (r.h * r.h / full).max(16);
         let ty = r.y + (r.h - th) * fm.side_scroll / (full - r.h).max(1);
-        ui.cv.fill(R::new(r.right() - 4, ty, 2, th), t.border);
+        if ob {
+            ui.cv.rounded(R::new(r.right() - 6, ty, 2, th), 1, t.text_faint.alpha(0.35));
+        } else {
+            ui.cv.fill(R::new(r.right() - 4, ty, 2, th), t.border);
+        }
     }
     ui.cv.pop_clip();
 }
@@ -556,12 +751,22 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
     let root = d.mount.as_deref() == Some(std::path::Path::new("/"));
     let active = d.mount.as_ref().map(|m| !v.trash && v.dir.starts_with(m) && (m != std::path::Path::new("/") || !fm.devs.iter().any(|o| o.mount.as_ref().map(|om| om != m && v.dir.starts_with(om)).unwrap_or(false)) && !v.dir.starts_with(crate::paths::home()))).unwrap_or(false);
     let hov = ui.hover(rr);
+    let ob = orbit::on();
     if active {
-        ui.cv.pxbox(rr, &BoxStyle::new(t.blood.alpha(0.85), C(0)));
-        ui.cv.fill(R::new(rr.x, rr.y + 3, 2, rr.h - 6), t.ember);
+        if ob {
+            orbit::select(ui, rr, true);
+        } else {
+            ui.cv.pxbox(rr, &BoxStyle::new(t.blood.alpha(0.85), C(0)));
+            ui.cv.fill(R::new(rr.x, rr.y + 3, 2, rr.h - 6), t.ember);
+        }
     } else if hov {
-        ui.cv.pxbox(rr, &BoxStyle::new(t.surface_hi, C(0)));
+        if ob {
+            orbit::hover(ui, rr);
+        } else {
+            ui.cv.pxbox(rr, &BoxStyle::new(t.surface_hi, C(0)));
+        }
     }
+    let tx = rr.x + if ob { 40 } else { 32 };
     let sp = match d.kind {
         DevKind::Phone => Special::Phone,
         DevKind::Camera => Special::Camera,
@@ -574,18 +779,25 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
     let title = d.title();
     let tc = if d.mount.is_none() { t.text_dim } else if active { t.text_hi } else { t.text };
     let eject = d.mount.is_some() && !root && (d.removable || hov);
-    raw(ui, PX, R::new(rr.x + 32, rr.y + 1, rr.w - 40 - if eject { 22 } else { 0 }, 18), &title, tc);
+    raw(ui, PX, R::new(tx, rr.y + 1, rr.w - (tx - rr.x) - 8 - if eject { 22 } else { 0 }, 18), &title, tc);
     match &d.mount {
         // заполненность — шкала из клеток (у сети и телефонов её может не быть)
         Some(_) => match d.free {
             Some((free, total)) if total > 0 => {
                 let used = 1.0 - free as f32 / total as f32;
                 let c = if used > 0.9 { t.warn } else { t.red };
-                ui.cv.gauge(R::new(rr.x + 32, rr.y + 21, rr.w - 44, 6), 12, used, c, t.surface.lerp(t.border, 0.4), 1);
+                if ob {
+                    let g = R::new(tx, rr.y + 22, rr.w - (tx - rr.x) - 12, 4);
+                    ui.cv.rounded(g, 2, t.surface_hi);
+                    let fw = ((g.w as f32 * used).round() as i32).max(4).min(g.w);
+                    ui.cv.rounded(R::new(g.x, g.y, fw, g.h), 2, c);
+                } else {
+                    ui.cv.gauge(R::new(tx, rr.y + 21, rr.w - 44, 6), 12, used, c, t.surface.lerp(t.border, 0.4), 1);
+                }
             }
             _ => {
                 let s = if d.kind == DevKind::Net { d.uri.split("://").next().filter(|s| !s.is_empty()).unwrap_or(&d.fstype).to_string() } else { String::new() };
-                raw(ui, PX, R::new(rr.x + 32, rr.y + 16, rr.w - 40, 16), &s, t.text_faint);
+                raw(ui, PX, R::new(tx, rr.y + 16, rr.w - (tx - rr.x) - 8, 16), &s, t.text_faint);
             }
         },
         None => {
@@ -596,12 +808,12 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
             } else {
                 "не подключён"
             };
-            ui.text_in(PX, R::new(rr.x + 32, rr.y + 16, rr.w - 40, 16), s, t.text_faint);
+            ui.text_in(PX, R::new(tx, rr.y + 16, rr.w - (tx - rr.x) - 8, 16), s, t.text_faint);
         }
     }
     ui.zone(rr, Act::Dev(i), Cur::Pointer);
     if eject {
-        ui.button(R::new(rr.right() - 24, rr.y + 4, 20, 20), "", "up", Tone::Ghost, false, true, Act::Eject(i));
+        gbtn(ui, R::new(rr.right() - 24, rr.y + 4, 20, 20), "up", false, true, Act::Eject(i));
     }
     y + DEV_RH
 }
@@ -609,8 +821,10 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
 // ── сведения ────────────────────────────────────────────────────────────────
 pub(crate) fn info(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
-    ui.cv.fill(r, t.panel.alpha(0.6));
-    ui.cv.fill(R::new(r.x, r.y, 1, r.h), t.border);
+    if !orbit::on() {
+        ui.cv.fill(r, t.panel.alpha(0.6));
+        ui.cv.fill(R::new(r.x, r.y, 1, r.h), t.border);
+    }
     ui.zone(r, Act::Block, Cur::Default);
     let v = fm.v();
     let sel = v.selected();
@@ -742,8 +956,11 @@ pub(crate) fn info(ui: &mut Ui, fm: &Fm, r: R) {
 // ── строка состояния ────────────────────────────────────────────────────────
 pub(crate) fn status(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
-    ui.cv.fill(r, t.panel.alpha(0.94));
-    ui.cv.fill(R::new(r.x, r.y, r.w, 1), t.border);
+    let ob = orbit::on();
+    if !ob {
+        ui.cv.fill(r, t.panel.alpha(0.94));
+        ui.cv.fill(R::new(r.x, r.y, r.w, 1), t.border);
+    }
     ui.zone(r, Act::Block, Cur::Default);
     let v = fm.v();
     let dirs = v.items.iter().filter(|&&k| v.all[k].dir).count();
@@ -758,14 +975,24 @@ pub(crate) fn status(ui: &mut Ui, fm: &Fm, r: R) {
             s += &crate::tf!("  ·  выбрано {}", "  ·  {} selected", "  ·  {} selecionados", sel.len());
         }
     }
-    ui.cv.fill(R::new(r.x + 10, r.cy() - 2, 4, 4), t.red);
-    ui.cv.text_in(ui.f, PX, R::new(r.x + 20, r.y, r.w / 2, r.h), &s, t.text_dim);
+    if ob {
+        ui.cv.text_in(ui.f, PX, R::new(r.x + 8, r.y, r.w / 2, r.h), &s, t.text_dim);
+    } else {
+        ui.cv.fill(R::new(r.x + 10, r.cy() - 2, 4, 4), t.red);
+        ui.cv.text_in(ui.f, PX, R::new(r.x + 20, r.y, r.w / 2, r.h), &s, t.text_dim);
+    }
     // справа: свободно на диске
-    let mut rx = r.right() - 10;
+    let mut rx = r.right() - if ob { 8 } else { 10 };
     if let Some((free, total)) = v.free.filter(|_| !v.trash) {
         let gw = 90;
         let used = 1.0 - free as f32 / total.max(1) as f32;
-        ui.cv.gauge(R::new(rx - gw, r.cy() - 4, gw, 8), 10, used, if used > 0.9 { t.warn } else { t.red }, t.surface.lerp(t.border, 0.4), 1);
+        if ob {
+            let g = R::new(rx - gw, r.cy() - 2, gw, 4);
+            ui.cv.rounded(g, 2, t.surface_hi);
+            ui.cv.rounded(R::new(g.x, g.y, ((gw as f32 * used).round() as i32).clamp(4, gw), g.h), 2, if used > 0.9 { t.warn } else { t.red });
+        } else {
+            ui.cv.gauge(R::new(rx - gw, r.cy() - 4, gw, 8), 10, used, if used > 0.9 { t.warn } else { t.red }, t.surface.lerp(t.border, 0.4), 1);
+        }
         rx -= gw + 8;
         let fs = crate::tf!("свободно {}", "{} free", "{} livres", fsx::human(free));
         let fw = ui.f.width(PX, &fs);
@@ -793,11 +1020,17 @@ pub(crate) fn status(ui: &mut Ui, fm: &Fm, r: R) {
         let can_pause = matches!(j.kind, crate::ops::Kind::Copy | crate::ops::Kind::Move | crate::ops::Kind::Extract | crate::ops::Kind::Compress);
         let bar_w = jw - lw - if can_pause { 66 } else { 40 };
         let k = if j.total > 0 { j.done as f32 / j.total as f32 } else { ((fm.born.elapsed().as_millis() / 120) % 12) as f32 / 12.0 };
-        ui.cv.gauge(R::new(gx, r.cy() - 4, bar_w, 8), 14, k, if paused { t.warn } else { t.ember }, t.surface.lerp(t.border, 0.4), 1);
-        if can_pause {
-            ui.button(R::new(jx + jw - 52, r.y + 3, 20, r.h - 6), "", if paused { "play" } else { "pause" }, Tone::Ghost, paused, true, Act::JobPause(j.id));
+        if ob {
+            let g = R::new(gx, r.cy() - 2, bar_w, 4);
+            ui.cv.rounded(g, 2, t.surface_hi);
+            ui.cv.rounded(R::new(g.x, g.y, ((bar_w as f32 * k).round() as i32).clamp(4, bar_w), g.h), 2, if paused { t.warn } else { t.red });
+        } else {
+            ui.cv.gauge(R::new(gx, r.cy() - 4, bar_w, 8), 14, k, if paused { t.warn } else { t.ember }, t.surface.lerp(t.border, 0.4), 1);
         }
-        ui.button(R::new(jx + jw - 26, r.y + 3, 20, r.h - 6), "", "close", Tone::Ghost, false, true, Act::JobCancel(j.id));
+        if can_pause {
+            gbtn(ui, R::new(jx + jw - 52, r.y + 3, 20, r.h - 6), if paused { "play" } else { "pause" }, paused, true, Act::JobPause(j.id));
+        }
+        gbtn(ui, R::new(jx + jw - 26, r.y + 3, 20, r.h - 6), "close", false, true, Act::JobCancel(j.id));
         ui.anim = true;
     }
 }
@@ -812,10 +1045,19 @@ pub(crate) fn toast(ui: &mut Ui, fm: &Fm, w: i32, bottom: i32) {
     ui.anim = true;
     let tw = ui.w(PX, s).min(w - 80) + 36;
     let r = R::new((w - tw) / 2, bottom - 46, tw, 32);
-    ui.cv.pxbox(r, &BoxStyle::new(t.panel.alpha(0.97), t.red).shadow(3));
-    ui.cv.fill(R::new(r.x + 12, r.cy() - 3, 6, 6), t.red);
+    if orbit::on() {
+        let k = orbit::tok(ui);
+        ui.cv.glass(r, neri_px::tokens::pill(r.h), k.glass.popup_solid, k.border.glass, k.border.highlight, 6);
+        orbit::glyph(ui, "info", R::new(r.x + 10, r.y, 18, r.h), 14, k.roles.accent);
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(t.panel.alpha(0.97), t.red).shadow(3));
+        ui.cv.fill(R::new(r.x + 12, r.cy() - 3, 6, 6), t.red);
+    }
     ui.text_in(PX, R::new(r.x + 26, r.y, r.w - 32, r.h), s, t.text);
     ui.zone(r, Act::Toast, Cur::Pointer);
+    if orbit::on() {
+        return;
+    }
     let k = if el < 2800.0 { ease(*born, 180.0, fm) } else { 1.0 - (el - 2800.0) / 400.0 };
     if k < 1.0 {
         ui.cv.dissolve_rect(R::new(r.x, r.y, r.w + 4, r.h + 4), k.max(0.0), 2);
@@ -826,11 +1068,14 @@ pub(crate) fn toast(ui: &mut Ui, fm: &Fm, w: i32, bottom: i32) {
 pub(crate) fn pick_bar(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
     let Some(p) = &fm.pick else { return };
-    ui.cv.fill(r, t.panel.alpha(0.96));
-    ui.cv.fill(R::new(r.x, r.y, r.w, 1), t.border);
+    let ob = orbit::on();
+    if !ob {
+        ui.cv.fill(r, t.panel.alpha(0.96));
+        ui.cv.fill(R::new(r.x, r.y, r.w, 1), t.border);
+    }
     ui.zone(r, Act::Block, Cur::Default);
-    let by = r.y + 13;
     let bh = 32;
+    let by = r.y + (r.h - bh) / 2 + if ob { 0 } else { -1 };
     let mut rx = r.right() - 12;
     let ok_w = ui.w(PX, &p.accept).max(60) + 36;
     rx -= ok_w;
@@ -847,9 +1092,16 @@ pub(crate) fn pick_bar(ui: &mut Ui, fm: &Fm, r: R) {
         rx -= fw;
         let fr = R::new(rx, by, fw, bh);
         let hov = ui.hover(fr);
-        ui.cv.pxbox(fr, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).shadow(2).bevel(true));
-        ui.cv.text_in(ui.f, PX, R::new(fr.x + 10, fr.y, fr.w - 34, fr.h), &name, t.text);
-        ui.cv.icon("down", fr.right() - 22, fr.cy() - 7, 2, t.text_dim);
+        if ob {
+            let k = orbit::tok(ui);
+            orbit::pill(ui, fr, k.glass.card_hover.alpha(if hov { 0.9 } else { 0.6 }), if hov { k.border.glass_hover } else { k.border.soft });
+            ui.cv.text_in(ui.f, PX, R::new(fr.x + 14, fr.y, fr.w - 40, fr.h), &name, t.text);
+            orbit::glyph(ui, "chevron-down", R::new(fr.right() - 28, fr.y, 20, fr.h), 12, t.text_dim);
+        } else {
+            ui.cv.pxbox(fr, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).shadow(2).bevel(true));
+            ui.cv.text_in(ui.f, PX, R::new(fr.x + 10, fr.y, fr.w - 34, fr.h), &name, t.text);
+            ui.cv.icon("down", fr.right() - 22, fr.cy() - 7, 2, t.text_dim);
+        }
         ui.zone(fr, Act::PickFilter, Cur::Pointer);
         rx -= 10;
     }
@@ -859,8 +1111,13 @@ pub(crate) fn pick_bar(ui: &mut Ui, fm: &Fm, r: R) {
         ui.text_in(PX, R::new(x, by, lw + 2, bh), "имя", t.text_dim);
         x += lw + 12;
         let nr = R::new(x, by, (rx - x).max(80), bh);
-        ui.cv.pxbox(nr, &BoxStyle::new(t.code_bg, if p.name_focus { t.red } else { t.border }));
-        field_text(ui, R::new(nr.x + 10, nr.y, nr.w - 20, nr.h), &p.name, "имя файла", p.name_focus);
+        if ob {
+            let k = orbit::tok(ui);
+            orbit::pill(ui, nr, t.code_bg, if p.name_focus { k.border.focus } else { k.border.soft });
+        } else {
+            ui.cv.pxbox(nr, &BoxStyle::new(t.code_bg, if p.name_focus { t.red } else { t.border }));
+        }
+        field_text(ui, R::new(nr.x + if ob { 14 } else { 10 }, nr.y, nr.w - 28, nr.h), &p.name, "имя файла", p.name_focus);
         ui.zone(nr, Act::PickName, Cur::Text);
         if let Some(o) = &p.overwrite {
             let s = crate::tf!("«{}» уже есть — нажми ещё раз, чтобы заменить", "“{}” exists — press again to replace", "“{}” já existe — pressione novamente para substituir", o.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
@@ -920,6 +1177,36 @@ pub(crate) fn menu_items(ui: &mut Ui, items: &[crate::fm::MItem], r: R, hover: O
         }
         let row = R::new(r.x + 4, y, r.w - 8, MROW);
         let hov = it.on && (ui.hover(row) || hover == Some(i) || open_sub == Some(i));
+        if orbit::on() {
+            let k = orbit::tok(ui);
+            if hov {
+                orbit::hover(ui, row);
+            }
+            let fg = if !it.on { t.text_faint } else { t.text };
+            if let Some(c) = it.check {
+                let b = R::new(row.x + 8, row.cy() - 7, 14, 14);
+                if c {
+                    ui.cv.rounded(b, 4, k.roles.accent);
+                    orbit::glyph(ui, "check", b, 10, k.on_accent);
+                } else {
+                    ui.cv.round_outline(b, 4, k.border.glass);
+                }
+            } else if !it.icon.is_empty() {
+                orbit::glyph(ui, orbit::menu_icon(it.icon), R::new(row.x + 6, row.y, 18, row.h), 14, if it.on { k.roles.accent } else { t.text_faint });
+            }
+            let kw = if it.key.is_empty() { 20 } else { ui.f.width(PX, it.key) + 16 };
+            ui.text_in(PX, R::new(row.x + 30, row.y, row.w - 30 - kw, row.h), &it.label, fg);
+            if !it.sub.is_empty() {
+                orbit::glyph(ui, "chevron-right", R::new(row.right() - 22, row.y, 16, row.h), 10, t.text_dim);
+            } else if !it.key.is_empty() {
+                ui.cv.text_right(ui.f, PX, R::new(row.x, row.y, row.w - 10, row.h), it.key, t.text_faint);
+            }
+            if it.on {
+                ui.zone(row, if sub { Act::MSub(i) } else { Act::MItem(i) }, Cur::Pointer);
+            }
+            y += MROW;
+            continue;
+        }
         if hov {
             ui.cv.pxbox(row, &BoxStyle::new(t.blood, C(0)));
             ui.cv.fill(R::new(row.x, row.y + 3, 2, row.h - 6), t.ember);
@@ -953,19 +1240,33 @@ pub(crate) fn menu(ui: &mut Ui, fm: &Fm, m: &Menu, w: i32, h: i32) {
     ui.zone(R::new(0, 0, w, h), Act::MenuBg, Cur::Default);
     let mw = menu_w(ui, &m.items);
     let r = menu_rect(m, &m.items, m.x, m.y, w, h, mw);
-    let k = ease(m.born, 150.0, fm);
-    let rise = ((1.0 - k) * 6.0) as i32;
+    let ob = orbit::on();
+    // Orbit: the shared Pop reveal (fade, rise, small overshoot); the old looks keep their pixel dissolve
+    let (fr, running) = orbit::frame(fm, neri_px::motion::Reveal::Pop, neri_px::motion::Group::Popup, m.born, true);
+    let k = if ob { 1.0 } else { ease(m.born, 150.0, fm) };
+    let rise = if ob { fr.dy.round() as i32 } else { ((1.0 - k) * 6.0) as i32 };
     let r = R::new(r.x, r.y + rise, r.w, r.h);
-    ui.cv.pxbox(r, &BoxStyle::new(t.panel.alpha(0.98), t.border.lerp(t.red, 0.5)).shadow(4));
+    if ob {
+        ui.cv.opacity = fr.alpha;
+        ui.anim |= running;
+        orbit::popup(ui, r);
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(t.panel.alpha(0.98), t.border.lerp(t.red, 0.5)).shadow(4));
+    }
     ui.zone(r, Act::Block, Cur::Default);
-    if !m.title.is_empty() && m.title != "≡" {
+    if !m.title.is_empty() && m.title != "≡" && ob {
+        let hr = R::new(r.x + 1, r.y + 4, r.w - 2, 22);
+        let cap = crate::i18n::tr(&m.title).to_uppercase();
+        ui.cv.text_in(ui.f, PX, R::new(hr.x + 14, hr.y, hr.w - 20, hr.h), &cap, orbit::tok(ui).text_muted.lerp(t.text_dim, 0.5));
+    } else if !m.title.is_empty() && m.title != "≡" {
         let hr = R::new(r.x + 1, r.y + 1, r.w - 2, 24);
         ui.cv.fill(R::new(hr.x + 8, hr.cy() - 2, 4, 4), t.red);
         ui.cv.text_in(ui.f, PX, R::new(hr.x + 18, hr.y, hr.w - 24, hr.h), &m.title, t.red);
         ui.cv.fill(R::new(hr.x + 6, hr.bottom(), hr.w - 12, 1), t.border);
     }
     menu_items(ui, &m.items, r, m.hover, m.sub.map(|s| s.0), false);
-    if k < 1.0 {
+    ui.cv.opacity = 1.0;
+    if !ob && k < 1.0 {
         ui.cv.dissolve_rect(R::new(r.x, r.y, r.w + 4, r.h + 4), k, 2);
         ui.anim = true;
     }
@@ -987,10 +1288,14 @@ pub(crate) fn menu(ui: &mut Ui, fm: &Fm, m: &Menu, w: i32, h: i32) {
         }
         let sy = (y - 4).min(h - sh - 4).max(4);
         let sr = R::new(sx, sy, sw, sh);
-        ui.cv.pxbox(sr, &BoxStyle::new(t.panel.alpha(0.98), t.border.lerp(t.red, 0.5)).shadow(4));
+        if ob {
+            orbit::popup(ui, sr);
+        } else {
+            ui.cv.pxbox(sr, &BoxStyle::new(t.panel.alpha(0.98), t.border.lerp(t.red, 0.5)).shadow(4));
+        }
         ui.zone(sr, Act::Block, Cur::Default);
         menu_items(ui, &it.sub, sr, m.sub_hover, None, true);
-        let k = ease(born, 120.0, fm);
+        let k = if ob { 1.0 } else { ease(born, 120.0, fm) };
         if k < 1.0 {
             ui.cv.dissolve_rect(R::new(sr.x, sr.y, sr.w + 4, sr.h + 4), k, 2);
             ui.anim = true;

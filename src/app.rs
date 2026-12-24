@@ -338,6 +338,7 @@ impl App {
         if self.fm.look.stale() {
             let font = self.fm.look.font("files").to_string();
             self.fm.look = crate::look::Look::load("files");
+            neri_px::motion::set_enabled(self.fm.look.motion.enabled);
             if self.fm.look.font("files") != font {
                 self.fonts = Fonts::with(self.fm.look.font("files"));
             }
@@ -582,7 +583,10 @@ impl App {
         let (w, h) = (self.w, self.h);
         // HiDPI: буфер в физических пикселях, холст логический, увеличение ближайшим соседом
         let (pw, ph) = if self.hidpi.is_none() || self.scale == 1.0 { (w, h) } else { neri_px::gfx::phys(w, h, self.scale) };
-        let up = (pw, ph) != (w, h);
+        // Orbit draws straight into the physical buffer (Canvas::scaled: text in the screen's own resolution, shapes sharp at 1.25, 1.5, 2);
+        // the other looks draw logically and are enlarged
+        let direct = (pw, ph) != (w, h) && crate::orbit::on();
+        let up = (pw, ph) != (w, h) && !direct;
         let need = (pw * ph * 4) as usize;
         if self.pool.is_none() || self.ring_need != need {
             // окно другого размера — новый пул из двух мест ровно под кадр
@@ -619,17 +623,21 @@ impl App {
             scratch.resize((w * h) as usize, 0);
             &mut scratch
         } else {
+            // SAFETY: out_ptr/out_len describe the shm slot of this frame (`bytes`), which outlives `buf`; nothing else touches it until the commit below.
             unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }
         };
         let down = self.press.as_ref().map(|p| p.button == 0x110).unwrap_or(false);
         let blur;
         {
-            let mut ui = Ui { cv: Canvas::new(buf, w, h), f: &mut self.fonts, ic: &mut self.icons, t: self.fm.look.theme, zones: vec![], ptr: self.ptr, down, anim: false, blink: self.blink, tr: crate::i18n::tr };
+            let mut ui = Ui { cv: if direct { Canvas::scaled(buf, w, h, self.scale as f32) } else { Canvas::new(buf, w, h) }, f: &mut self.fonts, ic: &mut self.icons, t: self.fm.look.theme, zones: vec![], ptr: self.ptr, down, anim: false, blink: self.blink, tr: crate::i18n::tr };
             self.reader.begin();
             draw::draw(&mut ui, &self.fm, w, h);
             self.zones = std::mem::take(&mut ui.zones);
             self.anim = ui.anim || scrolling;
-            blur = std::mem::take(&mut ui.cv.blur);
+            let b = std::mem::take(&mut ui.cv.blur);
+            // regions are in surface (logical) coordinates; a scaled canvas collected them in buffer pixels
+            let k = self.scale;
+            blur = if direct { b.iter().map(|q| R::new((q.x as f64 / k).floor() as i32, (q.y as f64 / k).floor() as i32, (q.w as f64 / k).ceil() as i32, (q.h as f64 / k).ceil() as i32)).collect() } else { b };
         }
         {
             let tx = self.tx.clone();

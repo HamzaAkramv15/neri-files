@@ -20,23 +20,33 @@ pub(crate) fn pane(ui: &mut Ui, fm: &Fm, pi: usize, r: R) {
     let g = geo(fm, r, ui.f);
     v.geo.set(g);
     ui.zone(r, Act::Bg(pi), Cur::Default);
-    if split && pi > 0 {
-        ui.cv.fill(R::new(r.x, r.y, 1, r.h), t.border);
-    }
-    if split && active {
-        ui.cv.fill(R::new(r.x + 1, r.y, r.w - 1, 2), t.red);
-    }
-    if !split || active {
+    if crate::orbit::on() {
+        // the pane is a card: the active one of a split shows an accent border, the other one is dimmed
+        if split && active {
+            let k = crate::orbit::tok(ui);
+            ui.cv.round_outline(r, k.radii.lg.min(r.h / 2), k.border.focus);
+        } else if split {
+            ui.cv.rounded(r, crate::orbit::tok(ui).radii.lg.min(r.h / 2), t.bg.alpha(0.18));
+        }
     } else {
-        ui.cv.fill(r, t.bg.alpha(0.18));
+        if split && pi > 0 {
+            ui.cv.fill(R::new(r.x, r.y, 1, r.h), t.border);
+        }
+        if split && active {
+            ui.cv.fill(R::new(r.x + 1, r.y, r.w - 1, 2), t.red);
+        }
+        if !split || active {
+        } else {
+            ui.cv.fill(r, t.bg.alpha(0.18));
+        }
     }
     ui.cv.push_clip(r);
     let mode = fm.mode();
     let scroll = v.scroll.round() as i32;
     if mode == Mode::List {
-        list_head(ui, fm, R::new(r.x, r.y, r.w, HEAD_H));
+        list_head(ui, fm, R::new(r.x, r.y, r.w, head_h()));
     }
-    let body = if mode == Mode::List { R::new(r.x, r.y + HEAD_H, r.w, r.h - HEAD_H) } else { r };
+    let body = if mode == Mode::List { R::new(r.x, r.y + head_h(), r.w, r.h - head_h()) } else { r };
     ui.cv.push_clip(body);
     let now = Instant::now();
     let cut: Vec<std::path::PathBuf> = match &fm.clip {
@@ -180,13 +190,27 @@ pub(crate) fn grid_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, sel: bool, c
     let u = fm.cfg.icon_u();
     let icon = 16 * u;
     let cell = r.inset(3);
-    if sel || drop {
-        ui.cv.pxbox(cell, &BoxStyle::new(t.selection.alpha(0.75), if drop { t.ember } else { t.red }));
-    } else if hov {
-        ui.cv.pxbox(cell, &BoxStyle::new(t.surface_hi.alpha(0.8), t.border));
-    }
-    if cur && !sel {
-        ui.cv.ants(cell.inset(1), t.red, 2, 0);
+    if crate::orbit::on() {
+        let k = crate::orbit::tok(ui);
+        let rad = k.radii.md;
+        if sel || drop {
+            ui.cv.rounded(cell, rad, k.tile_on_fill);
+            ui.cv.round_outline(cell, rad, if drop { k.roles.success } else { k.tile_on_border });
+        } else if hov {
+            ui.cv.rounded(cell, rad, k.glass.card_hover.alpha(0.55));
+        }
+        if cur && !sel {
+            ui.cv.round_outline(cell, rad, k.border.focus);
+        }
+    } else {
+        if sel || drop {
+            ui.cv.pxbox(cell, &BoxStyle::new(t.selection.alpha(0.75), if drop { t.ember } else { t.red }));
+        } else if hov {
+            ui.cv.pxbox(cell, &BoxStyle::new(t.surface_hi.alpha(0.8), t.border));
+        }
+        if cur && !sel {
+            ui.cv.ants(cell.inset(1), t.red, 2, 0);
+        }
     }
     let ix = r.x + (r.w - icon) / 2;
     let iy = r.y + 8;
@@ -274,8 +298,12 @@ pub(crate) fn rename_field(ui: &mut Ui, r: R, rn: &crate::fm::Rename, center: bo
 
 pub(crate) fn list_head(ui: &mut Ui, fm: &Fm, r: R) {
     let t = ui.t;
-    ui.cv.fill(r, t.panel.alpha(0.7));
-    ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), t.border);
+    if crate::orbit::on() {
+        ui.cv.fill(R::new(r.x + 12, r.bottom() - 1, r.w - 24, 1), crate::orbit::tok(ui).border.soft);
+    } else {
+        ui.cv.fill(r, t.panel.alpha(0.7));
+        ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), t.border);
+    }
     let cols = list_cols(r);
     let sort = Sort::from_id(&fm.cfg.sort);
     for (label, x, w, s, right) in [("имя", cols.name.0, cols.name.1, Sort::Name, false), ("размер", cols.size.0, cols.size.1, Sort::Size, true), ("изменён", cols.time.0, cols.time.1, Sort::Time, false), ("тип", cols.kind.0, cols.kind.1, Sort::Kind, false)] {
@@ -322,16 +350,26 @@ fn tag_dot(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, x: i32, y: i32) {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn list_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, i: usize, sel: bool, cur: bool, hov: bool, cut: bool, drop: bool, rn: Option<&crate::fm::Rename>) {
     let t = ui.t;
-    let row = R::new(r.x + 4, r.y + 1, r.w - 14, r.h - 2);
-    if sel || drop {
-        ui.cv.pxbox(row, &BoxStyle::new(t.selection.alpha(0.8), if drop { t.ember } else { C(0) }));
-    } else if hov {
-        ui.cv.pxbox(row, &BoxStyle::new(t.surface_hi.alpha(0.8), C(0)));
-    } else if i % 2 == 1 {
-        ui.cv.fill(row, t.surface.alpha(0.25));
-    }
-    if cur {
-        ui.cv.fill(R::new(row.x, row.y + 2, 2, row.h - 4), t.ember);
+    let ob = crate::orbit::on();
+    let row = if ob { R::new(r.x + 6, r.y + 1, r.w - 18, r.h - 2) } else { R::new(r.x + 4, r.y + 1, r.w - 14, r.h - 2) };
+    if ob {
+        // no zebra stripes: the selected row is the tinted pill with the accent bar, a hover is the quiet card tint
+        if sel || drop {
+            crate::orbit::select(ui, row, cur);
+        } else if hov {
+            crate::orbit::hover(ui, row);
+        }
+    } else {
+        if sel || drop {
+            ui.cv.pxbox(row, &BoxStyle::new(t.selection.alpha(0.8), if drop { t.ember } else { C(0) }));
+        } else if hov {
+            ui.cv.pxbox(row, &BoxStyle::new(t.surface_hi.alpha(0.8), C(0)));
+        } else if i % 2 == 1 {
+            ui.cv.fill(row, t.surface.alpha(0.25));
+        }
+        if cur {
+            ui.cv.fill(R::new(row.x, row.y + 2, 2, row.h - 4), t.ember);
+        }
     }
     let cols = list_cols(r);
     let dim = e.hidden || cut || e.broken;

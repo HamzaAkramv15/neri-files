@@ -15,6 +15,9 @@ use std::time::Instant;
 // ── окна-вопросы ────────────────────────────────────────────────────────────
 pub(crate) fn dlg_frame(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, dw: i32, dh: i32, icon: &str, title: &str) -> R {
     let t = ui.t;
+    if crate::orbit::on() {
+        return dlg_frame_orbit(ui, fm, born, w, h, dw, dh, icon, title);
+    }
     let k = ease(born, 220.0, fm);
     ui.cv.fill(R::new(0, 0, w, h), t.bg.alpha(0.55 * k));
     ui.zone(R::new(0, 0, w, h), Act::Dim, Cur::Default);
@@ -34,7 +37,36 @@ pub(crate) fn dlg_frame(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, dw:
     r
 }
 
+/// Orbit: a dim scrim, the window plate (glass, round, soft shadow), a header with the accent tile, the shared Window reveal (fade)
+#[allow(clippy::too_many_arguments)]
+fn dlg_frame_orbit(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, dw: i32, dh: i32, icon: &str, title: &str) -> R {
+    use crate::orbit;
+    let t = ui.t;
+    let (fr, running) = orbit::frame(fm, neri_px::motion::Reveal::Window, neri_px::motion::Group::Window, born, true);
+    ui.cv.opacity = fr.alpha;
+    ui.anim |= running;
+    ui.cv.fill(R::new(0, 0, w, h), t.bg.alpha(0.5));
+    ui.zone(R::new(0, 0, w, h), Act::Dim, Cur::Default);
+    let k = orbit::tok(ui);
+    let r = R::new((w - dw) / 2, (h - dh) / 2, dw, dh);
+    let p = k.plate(neri_px::tokens::Plate::Window);
+    let fill = p.fill.alpha((p.fill.a() as f32 / 255.0).max(0.97));
+    ui.cv.glass(r, p.radius.min(k.radii.xl), fill, p.border, k.border.highlight, p.shadow.map_or(0, |s| s.blur.min(12)));
+    ui.zone(r, Act::Block, Cur::Default);
+    let hr = R::new(r.x, r.y, r.w, 44);
+    let tile = R::new(hr.x + 16, hr.y + (hr.h - 28) / 2, 28, 28);
+    orbit::file_tile(&mut ui.cv, &k, orbit::menu_icon(icon), tile, k.roles.accent, false);
+    ui.text_in(PX, R::new(tile.right() + 12, hr.y, hr.w - 100, hr.h), title, t.text_hi);
+    ui.button(R::new(hr.right() - 40, hr.y + (hr.h - 28) / 2, 28, 28), "", "close", Tone::Ghost, false, true, Act::Dlg("cancel"));
+    ui.cv.fill(R::new(hr.x + 16, hr.bottom(), hr.w - 32, 1), k.border.soft);
+    r
+}
+
 pub(crate) fn dissolve_dlg(ui: &mut Ui, fm: &Fm, born: Instant, r: R) {
+    if crate::orbit::on() {
+        ui.cv.opacity = 1.0;
+        return;
+    }
     let k = ease(born, 220.0, fm);
     if k < 1.0 {
         ui.cv.dissolve_rect(R::new(r.x, r.y, r.w + 6, r.h + 6), k, 2);

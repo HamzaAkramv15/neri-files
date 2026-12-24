@@ -344,6 +344,9 @@ pub struct Look {
 /// значок размера 16·u в (x, y)
 pub fn draw(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i32, u: i32, lk: Look) {
     let u = u.max(1);
+    if crate::orbit::on() {
+        return orbit_icon(cv, t, kind, sp, x, y, 16 * u, lk);
+    }
     let k = if lk.dim { 0.55 } else { 1.0 };
     let dark = t.blood.lerp(C(0xff000000), 0.45);
     if cv.style.smooth && draw_system(cv, kind, sp, x, y, 16 * u, k) {
@@ -414,4 +417,60 @@ pub fn draw(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i32,
         cv.fill(R::new(b.x + 2 * u, b.y + 3 * u, u, u), dark.fade(k));
         cv.fill(R::new(b.x + 2 * u, b.y + 2 * u, 2 * u, u), dark.fade(k));
     }
+}
+
+/// the line glyph that stands for a place or a kind of file in the Orbit look
+fn orbit_name(kind: Kind, sp: Special) -> &'static str {
+    match sp {
+        Special::Home => return "home",
+        Special::Desktop => return "screen",
+        Special::Docs => return "file",
+        Special::Downloads => return "download",
+        Special::Music => return "music",
+        Special::Pictures => return "image",
+        Special::Videos => return "video",
+        Special::Trash | Special::TrashFull => return "trash",
+        Special::Drive | Special::Root => return "disk",
+        Special::Usb => return "usb",
+        Special::Phone => return "phone",
+        Special::Camera => return "camera",
+        Special::Net => return "globe",
+        Special::Star => return "star",
+        Special::None => {}
+    }
+    match kind {
+        Kind::Dir => "folder",
+        Kind::Image => "image",
+        Kind::Video => "video",
+        Kind::Audio => "music",
+        Kind::Text | Kind::Doc => "notes",
+        Kind::Code => "code",
+        Kind::Pdf | Kind::Other => "file",
+        Kind::Archive | Kind::Package => "clipboard",
+        Kind::Exec => "term",
+        Kind::Font => "text",
+        Kind::Disk => "disc",
+        Kind::Web => "globe",
+    }
+}
+
+/// Orbit: a tinted tile with a line glyph (derived from the Settings sidebar tiles); a link gets a small arrow badge
+#[allow(clippy::too_many_arguments)]
+fn orbit_icon(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i32, size: i32, lk: Look) {
+    let k = crate::orbit::tok_of(t, cv.style.radius as i32);
+    let name = orbit_name(kind, sp);
+    let c = crate::orbit::tone(&k, name);
+    let was = cv.opacity;
+    if lk.dim {
+        cv.opacity = was * 0.55;
+    }
+    let tile = crate::orbit::file_tile(cv, &k, name, R::new(x, y, size, size), c, lk.selected);
+    if lk.link {
+        let b = (tile.w / 3).max(12) / 2 * 2;
+        let br = R::new(tile.x - 2, tile.bottom() - b + 2, b, b);
+        cv.rounded(br, b / 2, k.bg_crust.alpha(1.0));
+        cv.round_outline(br, b / 2, k.border.glass);
+        crate::orbit::glyph_on(cv, &k, "arrow-right", br, (b - 4) / 2 * 2, k.roles.accent);
+    }
+    cv.opacity = was;
 }

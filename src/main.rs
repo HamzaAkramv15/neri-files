@@ -12,6 +12,7 @@
 //   neri-files --unlock /dev/…         пароль зашифрованного диска (спрашивает и neri-agents)
 //   neri-files shot [ЦЕЛЬ…] [--lang en] [-o ПАПКА]   снимки окна в PNG без Wayland
 
+mod orbit;
 mod setup;
 mod storage;
 mod tags;
@@ -149,6 +150,7 @@ fn main() {
     // через 15 с старт позади и окно открыто: код старта — из памяти (neri_px::shed_code)
     neri_px::shed_code_later(15);
     let look = look::Look::load("files");
+    neri_px::motion::set_enabled(look.motion.enabled);
     i18n::set(&look.lang);
     let cfg = cfg::Cfg::load();
     // кеш миниатюр (общий с выбором обоев) — раз в сутки, не мешая открытию окна

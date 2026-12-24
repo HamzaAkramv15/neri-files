@@ -57,12 +57,14 @@ pub fn run(args: &[String]) -> i32 {
     let mut out = PathBuf::from("shots");
     let mut targets: Vec<String> = vec![];
     let mut mode: Option<bool> = None;
+    let mut scale = 1.0f32;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--lang" => lang = it.next().cloned().unwrap_or_default(),
             "-o" | "--out" => out = it.next().map(PathBuf::from).unwrap_or(out),
             "--fit" => {}
+            "--scale" => scale = it.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
             "--theme" => mode = it.next().map(|m| m == "light"),
             "-h" | "--help" | "list" => {
                 println!("neri-files shot [TARGET…] [--lang ru|en] [--theme dark|light] [--fit] [-o DIR]\ntargets: {}", TARGETS.join(" "));
@@ -83,6 +85,8 @@ pub fn run(args: &[String]) -> i32 {
         look.lang = lang.clone();
     }
     look.animations = false;
+    look.motion = neri_px::motion::Motion::off();
+    neri_px::motion::set_enabled(false);
     crate::i18n::set(&look.lang);
     // русская надпись без перевода — ошибка на любом языке, кроме русского; `--fit`: надписи, которым тесно
     let audit = !matches!(neri_px::i18n::normalize(&lang), "ru" | "");
@@ -288,10 +292,11 @@ pub fn run(args: &[String]) -> i32 {
             fm.cfg.zoom = 4;
         }
         let _ = Mode::Grid;
-        let mut buf = vec![0u32; (w * h) as usize];
+        let (pw, ph) = neri_px::gfx::phys(w, h, scale as f64);
+        let mut buf = vec![0u32; (pw * ph) as usize];
         // два прохода: первый узнаёт раскладку (колонки, высоты), второй рисует
         for _ in 0..2 {
-            let mut ui = Ui { cv: Canvas::new(&mut buf, w, h), f: &mut fonts, ic: &mut icons, t: look.theme, zones: vec![], ptr: None, down: false, anim: false, blink: true, tr: crate::i18n::tr };
+            let mut ui = Ui { cv: Canvas::scaled(&mut buf, w, h, scale), f: &mut fonts, ic: &mut icons, t: look.theme, zones: vec![], ptr: None, down: false, anim: false, blink: true, tr: crate::i18n::tr };
             // shot --fit смотрит только последний проход
             let _ = neri_px::gfx::take_text();
             crate::draw::draw(&mut ui, &fm, w, h);
@@ -303,13 +308,13 @@ pub fn run(args: &[String]) -> i32 {
                 let img = image::open(&r.path).ok().map(|i| crate::icons::from_rgba(&i.thumbnail(r.size as u32, r.size as u32).to_rgba8()));
                 fm.put_thumb((r.path, r.size), img);
             }
-            let mut ui = Ui { cv: Canvas::new(&mut buf, w, h), f: &mut fonts, ic: &mut icons, t: look.theme, zones: vec![], ptr: None, down: false, anim: false, blink: true, tr: crate::i18n::tr };
+            let mut ui = Ui { cv: Canvas::scaled(&mut buf, w, h, scale), f: &mut fonts, ic: &mut icons, t: look.theme, zones: vec![], ptr: None, down: false, anim: false, blink: true, tr: crate::i18n::tr };
             // shot --fit смотрит только последний проход
             let _ = neri_px::gfx::take_text();
             crate::draw::draw(&mut ui, &fm, w, h);
         }
         let path = out.join(format!("{t}.png"));
-        save_png(&buf, w, h, &path);
+        save_png(&buf, pw, ph, &path);
         println!("{}", path.display());
         // a-very-long-file-name… в образцовой папке и сделано, чтобы сокращаться
         for p in neri_px::gfx::fit_report().into_iter().filter(|p| !p.contains("a-very-long-file-name")) {
