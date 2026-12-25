@@ -19,7 +19,10 @@ pub struct Key {
 // evdev-коды букв и цифр
 pub const K_A: u32 = 30;
 pub const K_C: u32 = 46;
+pub const K_D: u32 = 32;
 pub const K_F: u32 = 33;
+pub const K_O: u32 = 24;
+pub const K_R: u32 = 19;
 pub const K_H: u32 = 35;
 pub const K_I: u32 = 23;
 pub const K_L: u32 = 38;
@@ -204,6 +207,15 @@ impl Fm {
             Keysym::Left if a => self.back(),
             Keysym::Right if a => self.forward(),
             Keysym::Return | Keysym::KP_Enter if a => self.run(Cmd::Props),
+            // Alt+Home: the home folder; Alt+1..9: that tab
+            Keysym::Home if a => self.go(crate::paths::home()),
+            _ if a && !c && (K_1..=K_1 + 8).contains(&k.raw) => {
+                let n = (k.raw - K_1) as usize;
+                if n < self.tabs.len() {
+                    self.tab = n;
+                    self.fx.push(Fx::Title(self.title()));
+                }
+            }
             Keysym::Up => self.move_cursor(if mode == Mode::Grid { -cols } else { -1 }, s, c),
             Keysym::Down => self.move_cursor(if mode == Mode::Grid { cols } else { 1 }, s, c),
             Keysym::Left if mode == Mode::Grid => self.move_cursor(-1, s, c),
@@ -279,6 +291,9 @@ impl Fm {
                 K_I => self.run(Cmd::Invert),
                 K_Z => self.run(Cmd::Undo),
                 K_H => self.run(Cmd::Hidden),
+                K_D => self.run(Cmd::AddPlace),
+                K_R => self.run(Cmd::Reload),
+                K_O => self.run(Cmd::Open),
                 K_L => self.edit_path(),
                 K_F if s => self.run(Cmd::SearchDeep),
                 K_F => self.focus = Focus::Filter,

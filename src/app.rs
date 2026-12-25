@@ -730,11 +730,24 @@ impl App {
 
     pub(crate) fn key(&mut self, e: &KeyEvent) {
         let k = Key { sym: e.keysym, raw: e.raw_code, utf8: e.utf8.clone(), ctrl: self.mods.ctrl, shift: self.mods.shift, alt: self.mods.alt };
-        // меню по клавише Menu / shift+F10
-        if (e.keysym == Keysym::Menu || e.keysym == Keysym::F10 && self.mods.shift) && self.fm.menu.is_none() {
-            let items = crate::menus::for_items(&mut self.fm);
-            let (x, y) = self.ptr.map(|p| (p.0 as i32, p.1 as i32)).unwrap_or((self.w / 2, self.h / 2));
+        // меню по клавише Menu / shift+F10: у выбранного значка, а без выбора — у указателя; F10 — главное меню (все команды с клавиатуры)
+        if (e.keysym == Keysym::Menu || e.keysym == Keysym::F10 && self.mods.shift) && self.fm.menu.is_none() && self.fm.dlg.is_none() {
+            let (items, at) = {
+                let at = self.fm.v().cur.map(|i| {
+                    let g = self.fm.v().geo.get();
+                    let r = crate::fm::item_rect(self.fm.mode(), &g, i);
+                    (r.x + r.w / 2, r.y + r.h / 2 - self.fm.v().scroll as i32)
+                });
+                (crate::menus::for_items(&mut self.fm), at)
+            };
+            let (x, y) = at.or_else(|| self.ptr.map(|p| (p.0 as i32, p.1 as i32))).unwrap_or((self.w / 2, self.h / 2));
             crate::menus::open(&mut self.fm, items, x, y, "");
+            self.after_input();
+            return;
+        }
+        if e.keysym == Keysym::F10 && !self.mods.shift && self.fm.menu.is_none() && self.fm.dlg.is_none() {
+            let items = crate::menus::main_menu(&mut self.fm);
+            crate::menus::open(&mut self.fm, items, self.w - 10 - draw::MENU_W, draw::TOOL_H - 4, "≡");
             self.after_input();
             return;
         }

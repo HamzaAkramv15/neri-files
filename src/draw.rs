@@ -635,6 +635,10 @@ pub(crate) fn side_rh() -> i32 {
     }
 }
 const DEV_RH: i32 = 36;
+/// in Orbit the two-line device row is taller: the name and the small line under it must not touch
+fn dev_rh() -> i32 {
+    if orbit::on() { 42 } else { DEV_RH }
+}
 
 /// куда встанет место, которое тянут: номер щели между строками по y курсора
 pub(crate) fn side_slot(fm: &Fm, top: i32, py: f64) -> usize {
@@ -747,7 +751,7 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
     let v = fm.v();
     let d = &fm.devs[i];
     let _ = rh;
-    let rr = R::new(x, y, w, DEV_RH - 2);
+    let rr = R::new(x, y, w, dev_rh() - 2);
     let root = d.mount.as_deref() == Some(std::path::Path::new("/"));
     let active = d.mount.as_ref().map(|m| !v.trash && v.dir.starts_with(m) && (m != std::path::Path::new("/") || !fm.devs.iter().any(|o| o.mount.as_ref().map(|om| om != m && v.dir.starts_with(om)).unwrap_or(false)) && !v.dir.starts_with(crate::paths::home()))).unwrap_or(false);
     let hov = ui.hover(rr);
@@ -775,11 +779,11 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
         DevKind::Disk if d.removable => Special::Usb,
         DevKind::Disk => Special::Drive,
     };
-    picons::draw(&mut ui.cv, &t, Kind::Other, sp, rr.x + 8, rr.y + 4, 1, picons::Look { dim: d.mount.is_none(), link: false, selected: active });
+    picons::draw(&mut ui.cv, &t, Kind::Other, sp, rr.x + 8, rr.y + if ob { 8 } else { 4 }, 1, picons::Look { dim: d.mount.is_none(), link: false, selected: active });
     let title = d.title();
     let tc = if d.mount.is_none() { t.text_dim } else if active { t.text_hi } else { t.text };
     let eject = d.mount.is_some() && !root && (d.removable || hov);
-    raw(ui, PX, R::new(tx, rr.y + 1, rr.w - (tx - rr.x) - 8 - if eject { 22 } else { 0 }, 18), &title, tc);
+    raw(ui, PX, R::new(tx, rr.y + if ob { 4 } else { 1 }, rr.w - (tx - rr.x) - 8 - if eject { 22 } else { 0 }, 18), &title, tc);
     match &d.mount {
         // заполненность — шкала из клеток (у сети и телефонов её может не быть)
         Some(_) => match d.free {
@@ -787,7 +791,7 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
                 let used = 1.0 - free as f32 / total as f32;
                 let c = if used > 0.9 { t.warn } else { t.red };
                 if ob {
-                    let g = R::new(tx, rr.y + 22, rr.w - (tx - rr.x) - 12, 4);
+                    let g = R::new(tx, rr.y + 27, rr.w - (tx - rr.x) - 12, 4);
                     ui.cv.rounded(g, 2, t.surface_hi);
                     let fw = ((g.w as f32 * used).round() as i32).max(4).min(g.w);
                     ui.cv.rounded(R::new(g.x, g.y, fw, g.h), 2, c);
@@ -797,7 +801,7 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
             }
             _ => {
                 let s = if d.kind == DevKind::Net { d.uri.split("://").next().filter(|s| !s.is_empty()).unwrap_or(&d.fstype).to_string() } else { String::new() };
-                raw(ui, PX, R::new(tx, rr.y + 16, rr.w - (tx - rr.x) - 8, 16), &s, t.text_faint);
+                raw(ui, PX, R::new(tx, rr.y + if ob { 21 } else { 16 }, rr.w - (tx - rr.x) - 8, 16), &s, t.text_faint);
             }
         },
         None => {
@@ -808,14 +812,14 @@ pub(crate) fn dev_row(ui: &mut Ui, fm: &Fm, i: usize, x: i32, y: i32, w: i32, rh
             } else {
                 "не подключён"
             };
-            ui.text_in(PX, R::new(tx, rr.y + 16, rr.w - (tx - rr.x) - 8, 16), s, t.text_faint);
+            ui.text_in(PX, R::new(tx, rr.y + if ob { 21 } else { 16 }, rr.w - (tx - rr.x) - 8, 16), s, t.text_faint);
         }
     }
     ui.zone(rr, Act::Dev(i), Cur::Pointer);
     if eject {
         gbtn(ui, R::new(rr.right() - 24, rr.y + 4, 20, 20), "up", false, true, Act::Eject(i));
     }
-    y + DEV_RH
+    y + dev_rh()
 }
 
 // ── сведения ────────────────────────────────────────────────────────────────

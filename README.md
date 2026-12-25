@@ -91,6 +91,9 @@ org.freedesktop.impl.portal.FileChooser=neri;gtk;
 | Ctrl+1, Ctrl+2, Ctrl+= and Ctrl+- | grid, list, bigger and smaller icons |
 | F4, F5, F9, F11 | terminal here, reload, sidebar, details |
 | Backspace, Alt+arrows | up, back and forward |
+| Alt+Home, Alt+1..9 | the home folder, tab number N |
+| Ctrl+D, Ctrl+R, Ctrl+O | add the folder to Places, reload, open |
+| Menu or Shift+F10, F10 | the menu of the selected item (it opens at the item), the main menu; arrows, Enter and Esc work in it |
 | Space | quick look: a picture opens in neri-view (the arrows there page through the folder), a video or a song in neri-play |
 
 ## Settings

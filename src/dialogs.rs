@@ -290,15 +290,25 @@ pub(crate) fn dialog(ui: &mut Ui, fm: &Fm, d: &Dlg, born: Instant, w: i32, h: i3
                     if let Some(a) = fm.apps_ref().and_then(|ap| ap.all.get(*idx)) {
                         let row = R::new(lr.x, y, lr.w, rh - 2);
                         let hov = ui.hover(row);
+                        let ob = crate::orbit::on();
                         if n == *sel {
-                            ui.cv.pxbox(row, &BoxStyle::new(t.blood, C(0)));
+                            if ob {
+                                crate::orbit::select(ui, row, true);
+                            } else {
+                                ui.cv.pxbox(row, &BoxStyle::new(t.blood, C(0)));
+                            }
                         } else if hov {
-                            ui.cv.pxbox(row, &BoxStyle::new(t.surface_hi, C(0)));
+                            if ob {
+                                crate::orbit::hover(ui, row);
+                            } else {
+                                ui.cv.pxbox(row, &BoxStyle::new(t.surface_hi, C(0)));
+                            }
                         }
+                        let on_sel = n == *sel && !ob;
                         ui.app_icon(&a.icon, row.x + 6, row.y + 3, 22, 1.0);
-                        raw(ui, PX, R::new(row.x + 36, row.y, row.w / 2, row.h), &a.name, if n == *sel { t.text_hi } else { t.text });
+                        raw(ui, PX, R::new(row.x + 36, row.y, row.w / 2, row.h), &a.name, if on_sel { t.text_hi } else { t.text });
                         let gw = ui.f.width(PX, &a.name);
-                        raw(ui, PX, R::new(row.x + 46 + gw, row.y, row.w - gw - 56, row.h), &a.generic, if n == *sel { t.text_dim.lerp(t.text_hi, 0.4) } else { t.text_faint });
+                        raw(ui, PX, R::new(row.x + 46 + gw, row.y, row.w - gw - 56, row.h), &a.generic, if on_sel { t.text_dim.lerp(t.text_hi, 0.4) } else { t.text_faint });
                         ui.zone(row.inter(&lr), Act::DlgApp(n), Cur::Pointer);
                     }
                 }
