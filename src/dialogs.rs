@@ -410,7 +410,7 @@ pub(crate) fn props(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, paths: 
 
 pub(crate) fn settings(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32) {
     let t = ui.t;
-    let r = dlg_frame(ui, fm, born, w, h, 560, 520, "gear", "настройки файлов");
+    let r = dlg_frame(ui, fm, born, w, h, 620, 520, "gear", "настройки файлов");
     let x = r.x + 18;
     let cw = (r.w - 52) / 2;
     let mut y = r.y + 50;
