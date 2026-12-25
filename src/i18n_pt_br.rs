@@ -135,6 +135,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("new tab", "nova aba"),
     ("new window", "nova janela"),
     ("new window — two panes", "nova janela — dois painéis"),
+    ("Screenshot", "Captura de tela"),
     ("no files in the clipboard", "sem arquivos na área de transferência"),
     ("no gio (glib2 / gvfs package)", "gio ausente (pacotes glib2 / gvfs)"),
     ("no space left on the disk", "sem espaço no disco"),

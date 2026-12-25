@@ -151,6 +151,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("окт", "Oct"),
     ("ноя", "Nov"),
     ("дек", "Dec"),
+    ("Снимок", "Screenshot"),
     ("в буфере нет файлов", "no files in the clipboard"),
     ("буфер обмена пуст", "clipboard is empty"),
     ("открыть", "open"),
