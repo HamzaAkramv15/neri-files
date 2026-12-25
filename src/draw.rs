@@ -903,13 +903,17 @@ pub(crate) fn info(ui: &mut Ui, fm: &Fm, r: R) {
         match crate::archive::get(&e.path) {
             crate::archive::Prev::Loading => {
                 ui.anim = true;
-                ui.text_in(PX, R::new(x, y, w, 18), "читаю архив…", t.text_faint);
+                let room = (r.bottom() - y - 12).clamp(0, 150);
+                if room >= 70 {
+                    neri_px::states::loading_state(ui, R::new(x - 6, y, w + 12, room), "читаю архив…");
+                } else {
+                    ui.text_in(PX, R::new(x, y, w, 18), "читаю архив…", t.text_faint);
+                }
             }
             crate::archive::Prev::Failed(m) => {
-                ui.text_in(PX, R::new(x, y, w, 18), "архив не читается", t.warn);
-                if !m.is_empty() {
-                    raw(ui, PX, R::new(x, y + 18, w, 18), &m, t.text_faint);
-                }
+                use neri_px::states::{self, Size, State};
+                let line = if m.is_empty() { crate::i18n::tr("файл повреждён или это не архив").to_string() } else { m.clone() };
+                states::show(ui, R::new(x - 6, y, w + 12, (r.bottom() - y - 12).clamp(60, 120)), State::error("архив не читается", &line).size(Size::Compact));
             }
             crate::archive::Prev::Done(s) => {
                 let total = if s.more { format!("{}+", s.total) } else { s.total.to_string() };

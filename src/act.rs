@@ -42,6 +42,9 @@ pub enum Act {
     SearchBtn,
     FilterField,
     FilterClear,
+    /// the state screens: read the folder again / go to the home folder
+    Retry,
+    GoHome,
     MItem(usize),
     MSub(usize),
     MenuBg,

@@ -230,14 +230,11 @@ pub(crate) fn dialog(ui: &mut Ui, fm: &Fm, d: &Dlg, born: Instant, w: i32, h: i3
             buttons(ui, r, &[("отмена", "cancel", Tone::Plain), ("открыть", "ok", Tone::Primary)]);
             dissolve_dlg(ui, fm, born, r);
         }
-        Dlg::Confirm { title, text, ok, .. } => {
-            let r = dlg_frame(ui, fm, born, w, h, 460, 160, "trash", title);
-            let lines = label_lines(ui.f, PX, crate::i18n::tr(text), r.w - 32, 3);
-            for (i, l) in lines.iter().enumerate() {
-                raw(ui, PX, R::new(r.x + 16, r.y + 50 + i as i32 * 20, r.w - 32, 20), l, t.text);
-            }
-            buttons(ui, r, &[("отмена", "cancel", Tone::Plain), (ok.as_str(), "ok", Tone::Danger)]);
-            dissolve_dlg(ui, fm, born, r);
+        Dlg::Confirm { title, text, ok, ring, .. } => {
+            // the shared danger card; the safe button wears the focus ring until the person moves it
+            let line = crate::i18n::tr(text).to_string();
+            let ask = neri_px::states::Ask { icon: "trash", title, consequence: &line, danger: ok, safe: "отмена" };
+            neri_px::states::confirm_overlay(ui, R::new(0, 0, w, h), &ask, ring.focus, Act::Dlg("ok"), Act::Dlg("cancel"));
         }
         Dlg::Conflict { src, dst, all, .. } => {
             let r = dlg_frame(ui, fm, born, w, h, 540, 250, "copy", "такой файл уже есть");
@@ -265,6 +262,15 @@ pub(crate) fn dialog(ui: &mut Ui, fm: &Fm, d: &Dlg, born: Instant, w: i32, h: i3
             if errs.len() > 8 {
                 ui.text_in(PX, R::new(r.x + 16, r.y + 48 + 8 * 20, r.w - 32, 20), &crate::tf!("и ещё {}", "and {} more", "e mais {}", errs.len() - 8), t.text_faint);
             }
+            buttons(ui, r, &[("понятно", "cancel", Tone::Primary)]);
+            dissolve_dlg(ui, fm, born, r);
+        }
+        Dlg::Problem { missing, title, line } => {
+            use neri_px::states::{self, Size, State};
+            let r = dlg_frame(ui, fm, born, w, h, 460, 330, if *missing { "gear" } else { "close" }, if *missing { "здесь это недоступно" } else { "не получилось" });
+            let area = R::new(r.x + 12, r.y + 40, r.w - 24, r.h - 40 - 76);
+            let s = if *missing { State::unavailable("usb", title, line) } else { State::error(title, line) };
+            states::show(ui, area, s.size(Size::Full));
             buttons(ui, r, &[("понятно", "cancel", Tone::Primary)]);
             dissolve_dlg(ui, fm, born, r);
         }

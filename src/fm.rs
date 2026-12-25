@@ -312,13 +312,16 @@ pub enum NameKind {
 
 pub enum Dlg {
     Name { kind: NameKind, f: Field, err: String },
-    Confirm { title: String, text: String, ok: String, cmd: Cmd },
+    /// a danger question: the safe button is focused first (`ring` holds the focus); Enter on it cancels
+    Confirm { title: String, text: String, ok: String, cmd: Cmd, ring: neri_px::states::Confirm },
     Conflict { src: PathBuf, dst: PathBuf, all: bool, reply: mpsc::Sender<(ops::Resolve, bool)> },
     /// `free` — место на диске, замерено при открытии (не в каждом кадре)
     Props { paths: Vec<PathBuf>, gen: u32, du: Option<((u64, u64, u64), bool)>, stop: Arc<AtomicBool>, free: Option<(u64, u64)> },
     OpenWith { mime: &'static str, files: Vec<PathBuf>, f: Field, sel: usize, remember: bool, scroll: i32 },
     Settings,
     Errors(Vec<String>),
+    /// a thing that cannot be done here and what to do about it (a missing tool, a failed mount); `missing`: not on this machine rather than failed
+    Problem { missing: bool, title: String, line: String },
     /// подключение к серверу или телефону: адрес, логин, домен, пароль; `field` — где курсор;
     /// `question` — вопрос сервера (неизвестный ключ), `busy` — ждём gio
     Server { addr: Field, user: Field, pass: Field, field: u8, err: String, question: Option<String>, busy: bool },

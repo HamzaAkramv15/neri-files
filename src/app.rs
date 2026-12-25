@@ -417,7 +417,14 @@ impl App {
                 Msg::Remote { uri, res, auth } => self.fm.on_remote(uri, res, auth),
                 Msg::Mounted { err, open } => {
                     if let Some(e) = err {
-                        self.fm.toast(e);
+                        // a missing tool or a failed mount gets a card with the cause, not a one-second toast
+                        let missing = e == crate::i18n::tr("нет udisksctl (пакет udisks2)");
+                        let (title, line) = if missing { ("нет udisksctl".to_string(), crate::i18n::tr("для дисков нужен пакет udisks2: поставь его и подключи диск снова").to_string()) } else { (crate::i18n::tr("диск не подключился").to_string(), e) };
+                        if line.is_empty() {
+                            self.fm.toast(title);
+                        } else {
+                            self.fm.show_dlg(crate::fm::Dlg::Problem { missing, title, line });
+                        }
                     } else if let Some(p) = open {
                         self.fm.go(p);
                     }

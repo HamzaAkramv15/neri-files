@@ -54,6 +54,13 @@ pub fn summarize(lines: &[String], more: bool) -> Summary {
 
 static CACHE: Mutex<Option<(PathBuf, Prev)>> = Mutex::new(None);
 
+/// for `shot`: pretend the list of this archive is in this state
+pub fn set_preview(path: &Path, prev: Prev) {
+    if let Ok(mut c) = CACHE.lock() {
+        *c = Some((path.to_path_buf(), prev));
+    }
+}
+
 /// состояние предпросмотра этого архива; первый вызов запускает чтение в нити
 pub fn get(path: &Path) -> Prev {
     let Ok(mut c) = CACHE.lock() else { return Prev::Failed(String::new()) };

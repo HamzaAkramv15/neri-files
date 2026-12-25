@@ -447,6 +447,8 @@ impl App {
             Act::Back => fm.back(),
             Act::Fwd => fm.forward(),
             Act::Up => fm.up(),
+            Act::Retry => fm.load_active(),
+            Act::GoHome => fm.go(crate::paths::home()),
             Act::PathBar => fm.edit_path(),
             Act::Crumb(p) => fm.go(p),
             Act::Place(i) => {
@@ -646,7 +648,7 @@ impl App {
                 }
             }
             Act::Dim => {
-                if matches!(fm.dlg, Some((Dlg::Settings | Dlg::Props { .. } | Dlg::Errors(_), _))) {
+                if matches!(fm.dlg, Some((Dlg::Settings | Dlg::Props { .. } | Dlg::Errors(_) | Dlg::Problem { .. }, _))) {
                     fm.dlg_cancel();
                 }
             }

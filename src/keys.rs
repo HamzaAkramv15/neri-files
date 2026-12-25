@@ -456,6 +456,24 @@ impl Fm {
 
     fn dlg_key(&mut self, k: &Key) {
         let Some((d, _)) = self.dlg.as_mut() else { return };
+        // the danger card: the safe button holds the focus, Enter on it cancels, Tab and the arrows move it
+        if let Dlg::Confirm { ring, .. } = d {
+            use neri_px::states::{Key as K, Verdict};
+            let kk = match k.sym {
+                Keysym::Escape => Some(K::Esc),
+                Keysym::Return | Keysym::KP_Enter => Some(K::Enter),
+                Keysym::Tab | Keysym::ISO_Left_Tab => Some(K::Tab),
+                Keysym::Left => Some(K::Left),
+                Keysym::Right => Some(K::Right),
+                _ => None,
+            };
+            match kk.map(|x| ring.key(x)) {
+                Some(Verdict::Cancel) => self.dlg_cancel(),
+                Some(Verdict::Accept) => self.dlg_ok(),
+                _ => {}
+            }
+            return;
+        }
         match k.sym {
             Keysym::Escape => {
                 self.dlg_cancel();

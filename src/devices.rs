@@ -259,7 +259,7 @@ impl Fm {
         if on {
             if d.uri.is_empty() {
                 // телефон виден по USB, но у gvfs нет бэкенда MTP
-                self.toast(crate::i18n::tr("для телефонов нужен пакет gvfs-mtp (и gvfs-gphoto2 для камер)"));
+                self.show_dlg(Dlg::Problem { missing: true, title: crate::i18n::tr("телефон пока не подключить").to_string(), line: crate::i18n::tr("для телефонов нужен пакет gvfs-mtp (и gvfs-gphoto2 для камер)").to_string() });
                 return;
             }
             self.toast(crate::tf!("подключаю {}…", "mounting {}…", "montando {}…", d.title()));

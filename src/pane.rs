@@ -122,28 +122,39 @@ pub(crate) fn pane(ui: &mut Ui, fm: &Fm, pi: usize, r: R) {
         ui.anim = true;
     }
     ui.cv.pop_clip();
-    // пусто, ошибка, загрузка
-    let msg: Option<(&str, String)> = if let Some(e) = &v.err {
-        Some(("close", e.clone()))
-    } else if v.loading && v.all.is_empty() {
-        let dots = ".".repeat(1 + (fm.born.elapsed().as_millis() / 250 % 3) as usize);
-        ui.anim = true;
-        Some(("clock", format!("{}{dots}", crate::i18n::tr("читаю"))))
-    } else if v.items.is_empty() {
-        Some(if v.trash {
-            ("trash", crate::i18n::tr("корзина пуста").to_string())
-        } else if !v.filter.is_empty() {
-            ("search", crate::i18n::tr("ничего не нашлось").to_string())
-        } else {
-            ("folder", crate::i18n::tr("папка пуста").to_string())
-        })
-    } else {
-        None
-    };
-    if let Some((icon, text)) = msg {
-        let cy = body.y + body.h / 2 - 30;
-        ui.cv.icon(icon, body.x + body.w / 2 - 14, cy, 4, t.border.lerp(t.red, 0.4));
-        ui.cv.text_center(ui.f, PX, R::new(body.x, cy + 40, body.w, 20), &text, t.text_faint);
+    // empty, failed, waiting: one kit state with the next step as a button
+    {
+        use neri_px::states::{self, Size, State};
+        let size = if body.h < 330 { Size::Compact } else { Size::Full };
+        let home = crate::paths::home();
+        if let Some(e) = &v.err {
+            let l = e.to_lowercase();
+            let s = if l.contains("permission") || l.contains("доступ") || l.contains("denied") {
+                State::unavailable("lock", "нет доступа к папке", e).action("домой", Act::GoHome)
+            } else {
+                State::error("папка не открылась", e).action("повторить", Act::Retry)
+            };
+            states::show(ui, body, s.size(size));
+        } else if v.loading && v.all.is_empty() {
+            // a quick read shows nothing at all; a slow one shows the skeleton
+            ui.anim = true;
+            if fm.born.elapsed().as_millis() > 300 && v.born.elapsed().as_millis() > 300 {
+                states::loading_state(ui, R::new(body.x, body.y + 10, body.w, body.h - 10), "читаю…");
+            }
+        } else if v.items.is_empty() {
+            let s = if v.trash {
+                State::empty("trash", "корзина пуста", "здесь будет то, что ты удалишь")
+            } else if !v.filter.is_empty() {
+                State::empty("search", "ничего не нашлось", "попробуй другое слово").action("сбросить поиск", Act::FilterClear)
+            } else if v.search.is_some() {
+                State::empty("search", "ничего не нашлось", "в этом поиске пусто")
+            } else if v.dir != home {
+                State::empty("folder", "папка пуста", "перетащи сюда файлы или создай папку").action("домой", Act::GoHome)
+            } else {
+                State::empty("folder", "папка пуста", "перетащи сюда файлы или создай папку")
+            };
+            states::show(ui, body, s.size(size));
+        }
     }
     // полоса прокрутки
     let ch = content_h(fm, v, &g);

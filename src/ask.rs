@@ -112,7 +112,7 @@ impl Fm {
                 let _ = reply.send((ops::Resolve::Rename, all));
             }
             Dlg::Props { stop, .. } | Dlg::Storage { stop, .. } => stop.store(true, std::sync::atomic::Ordering::Relaxed),
-            Dlg::Settings | Dlg::Errors(_) | Dlg::Server { .. } | Dlg::Unlock { .. } => {}
+            Dlg::Settings | Dlg::Errors(_) | Dlg::Problem { .. } | Dlg::Server { .. } | Dlg::Unlock { .. } => {}
         }
     }
 

@@ -97,7 +97,7 @@ impl Fm {
                     return;
                 }
                 if self.cfg.confirm_trash {
-                    self.dlg = Some((Dlg::Confirm { title: "в корзину".into(), text: count_text(&t), ok: "в корзину".into(), cmd: Cmd::TrashNow }, Instant::now()));
+                    self.dlg = Some((Dlg::Confirm { title: "в корзину".into(), text: count_text(&t), ok: "в корзину".into(), cmd: Cmd::TrashNow, ring: Default::default() }, Instant::now()));
                     return;
                 }
                 self.job(ops::Kind::Trash, t, PathBuf::new(), String::new());
@@ -111,7 +111,7 @@ impl Fm {
                 if t.is_empty() {
                     return;
                 }
-                self.dlg = Some((Dlg::Confirm { title: "удалить навсегда".into(), text: count_text(&t), ok: "удалить".into(), cmd: Cmd::DeleteNow }, Instant::now()));
+                self.dlg = Some((Dlg::Confirm { title: "удалить навсегда".into(), text: count_text(&t), ok: "удалить".into(), cmd: Cmd::DeleteNow, ring: Default::default() }, Instant::now()));
             }
             Cmd::DeleteNow => {
                 let t = self.v().targets();
@@ -122,7 +122,7 @@ impl Fm {
                 self.job(ops::Kind::Restore, t, PathBuf::new(), String::new());
             }
             Cmd::EmptyTrash => {
-                self.dlg = Some((Dlg::Confirm { title: "очистить корзину".into(), text: crate::tf!("файлов в корзине: {}. Вернуть их будет нельзя.", "{} items in the trash. They cannot be restored.", "{} itens na lixeira. Eles não poderão ser restaurados.", self.trash_n), ok: "очистить".into(), cmd: Cmd::EmptyTrashNow }, Instant::now()));
+                self.dlg = Some((Dlg::Confirm { title: "очистить корзину".into(), text: crate::tf!("файлов в корзине: {}. Вернуть их будет нельзя.", "{} items in the trash. They cannot be restored.", "{} itens na lixeira. Eles não poderão ser restaurados.", self.trash_n), ok: "очистить".into(), cmd: Cmd::EmptyTrashNow, ring: Default::default() }, Instant::now()));
             }
             Cmd::EmptyTrashNow => {
                 let all = crate::trash::all_files();

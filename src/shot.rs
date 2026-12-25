@@ -11,7 +11,7 @@ use crate::icons::Icons;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const TARGETS: &[&str] = &["grid", "list", "split", "info", "menu", "menu-bg", "main-menu", "props", "settings", "new-folder", "conflict", "open-with", "pick-save", "pick-open", "trash", "tags", "dupes", "search", "rename", "rename-grid", "batch", "filter", "archive", "storage", "empty", "icons", "server", "places", "drag", "unlock"];
+const TARGETS: &[&str] = &["grid", "list", "split", "info", "menu", "menu-bg", "main-menu", "props", "settings", "new-folder", "conflict", "open-with", "pick-save", "pick-open", "trash", "tags", "dupes", "search", "rename", "rename-grid", "batch", "filter", "archive", "storage", "empty", "icons", "server", "places", "drag", "unlock", "error", "denied", "filter-empty", "loading", "archive-bad", "archive-wait", "problem", "problem-missing", "confirm"];
 
 fn fixture(root: &Path) {
     let _ = std::fs::remove_dir_all(root);
@@ -279,6 +279,37 @@ pub fn run(args: &[String]) -> i32 {
                 fm.cfg.info = true;
                 pick_cur(&mut fm, "projects.tar");
             }
+            "error" | "denied" => {
+                let e = if t == "denied" { "Permission denied (os error 13)" } else { "Input/output error (os error 5)" };
+                let v = fm.vm();
+                v.all.clear();
+                v.items.clear();
+                v.loading = false;
+                v.err = Some(e.into());
+            }
+            "filter-empty" => {
+                fm.vm().filter = "zzz".into();
+                fm.filter_f.set("zzz");
+                fm.apply_filter();
+            }
+            "loading" => {
+                let v = fm.vm();
+                v.all.clear();
+                v.items.clear();
+                v.loading = true;
+                v.born = Instant::now() - Duration::from_secs(2);
+            }
+            "archive-bad" | "archive-wait" => {
+                let tar = root.join("broken.tar");
+                let _ = std::fs::write(&tar, b"not an archive");
+                crate::archive::set_preview(&tar, if t == "archive-bad" { crate::archive::Prev::Failed("Unrecognized archive format".into()) } else { crate::archive::Prev::Loading });
+                fm.reload_all_of(&root);
+                fm.cfg.info = true;
+                pick_cur(&mut fm, "broken.tar");
+            }
+            "confirm" => fm.dlg = Some((Dlg::Confirm { title: "очистить корзину".into(), text: crate::tf!("файлов в корзине: {}. Вернуть их будет нельзя.", "{} items in the trash. They cannot be restored.", "{} itens na lixeira. Eles não poderão ser restaurados.", 20), ok: "очистить".into(), cmd: crate::fm::Cmd::EmptyTrashNow, ring: Default::default() }, Instant::now())),
+            "problem" => fm.dlg = Some((Dlg::Problem { missing: false, title: crate::i18n::tr("диск не подключился").to_string(), line: "Error mounting /dev/sdb1: target is busy".into() }, Instant::now())),
+            "problem-missing" => fm.dlg = Some((Dlg::Problem { missing: true, title: "нет udisksctl".into(), line: crate::i18n::tr("для дисков нужен пакет udisks2: поставь его и подключи диск снова").to_string() }, Instant::now())),
             "empty" => {
                 let d = root.join("музыка"); // i18n-ok
                 fm.go(d);
