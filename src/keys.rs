@@ -575,4 +575,25 @@ mod field_tests {
         assert!(!edit(&mut f, &sym(Keysym::Escape, false, false)), "Esc is not the field's");
         assert!(!edit(&mut f, &sym(Keysym::Return, false, false)), "Enter is not the field's");
     }
+
+    /// Alt+1..9 jumps to the tab, Ctrl+T opens one, Ctrl+D asks nothing of a dialog
+    #[test]
+    fn alt_digits_jump_between_tabs() {
+        let root = neri_px::paths::private_tmp("keys-test").expect("tmp");
+        let look = crate::look::Look::load_mode("files", None);
+        let cfg = crate::cfg::Cfg { info: false, ..Default::default() };
+        let mut fm = Fm::new(look, cfg, vec![root.clone()], None);
+        let key = |sym: Keysym, raw: u32, ctrl: bool, alt: bool| Key { sym, raw, utf8: None, ctrl, shift: false, alt };
+        fm.key(&key(Keysym::t, K_T, true, false));
+        fm.key(&key(Keysym::t, K_T, true, false));
+        assert_eq!(fm.tabs.len(), 3);
+        let on = fm.tab;
+        fm.key(&key(Keysym::_1, K_1, false, true));
+        assert_eq!(fm.tab, 0, "Alt+1: the first tab (was {on})");
+        fm.key(&key(Keysym::_3, K_1 + 2, false, true));
+        assert_eq!(fm.tab, 2, "Alt+3");
+        fm.key(&key(Keysym::_9, K_1 + 8, false, true));
+        assert_eq!(fm.tab, 2, "Alt+9 with three tabs changes nothing");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
