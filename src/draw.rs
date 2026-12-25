@@ -1191,7 +1191,7 @@ pub(crate) fn menu_items(ui: &mut Ui, items: &[crate::fm::MItem], r: R, hover: O
                 let b = R::new(row.x + 8, row.cy() - 7, 14, 14);
                 if c {
                     ui.cv.rounded(b, 4, k.roles.accent);
-                    orbit::glyph(ui, "check", b, 10, k.on_accent);
+                    orbit::glyph_fill(ui, "check", b, 10, k.on_accent);
                 } else {
                     ui.cv.round_outline(b, 4, k.border.glass);
                 }
