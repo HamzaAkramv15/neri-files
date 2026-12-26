@@ -101,10 +101,8 @@ pub fn for_items(fm: &mut Fm) -> Vec<MItem> {
         tg.push(MItem::new("без метки", "", "", Cmd::Tag(None)));
         m.push(MItem::sub("цветная метка", "", tg));
     }
-    if one && k == Kind::Image {
-        if fm.look.can_set_wallpaper() {
-            m.push(MItem::new("сделать обоями", "image", "", Cmd::Wallpaper));
-        }
+    if one && k == Kind::Image && fm.look.can_set_wallpaper() {
+        m.push(MItem::new("сделать обоями", "image", "", Cmd::Wallpaper));
     }
     if all_dirs {
         m.push(MItem::new("добавить в места", "pin", "", Cmd::AddPlace));

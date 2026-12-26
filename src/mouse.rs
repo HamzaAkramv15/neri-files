@@ -13,6 +13,9 @@ use smithay_client_toolkit::{
     shm::slot::SlotPool,
 };
 use std::path::PathBuf;
+
+/// where a drop lands: the folder, and when it is a pane's row, (pane, row)
+type DropTarget = (PathBuf, Option<(usize, Option<usize>)>);
 use std::time::{Duration, Instant};
 use wayland_client::protocol::{wl_data_device_manager::DndAction, wl_shm};
 
@@ -657,7 +660,7 @@ impl App {
     }
 
     /// что под точкой (x, y) годится целью для броска: папка-элемент, место, сама панель
-    pub(crate) fn drop_target(&self, x: f64, y: f64) -> Option<(PathBuf, Option<(usize, Option<usize>)>)> {
+    pub(crate) fn drop_target(&self, x: f64, y: f64) -> Option<DropTarget> {
         let z = self.zone_at(x, y)?;
         match z.act {
             Act::Item(p, i) => {

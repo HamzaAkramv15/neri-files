@@ -13,6 +13,7 @@ use crate::ui::{Cur, Tone};
 use std::time::Instant;
 
 // ── окна-вопросы ────────────────────────────────────────────────────────────
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dlg_frame(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, dw: i32, dh: i32, icon: &str, title: &str) -> R {
     let t = ui.t;
     if crate::orbit::on() {

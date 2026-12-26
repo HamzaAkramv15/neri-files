@@ -377,14 +377,11 @@ impl Fm {
         let pause = Arc::new(AtomicBool::new(false));
         self.jobs.push(Job { id, kind, done: 0, total: 0, name: String::new(), stop: stop.clone(), pause: pause.clone() });
         let job = ops::Job { id, kind, srcs, dst, name, stop, pause };
-        match &self.tx {
-            Some(tx) => {
-                let tx = tx.clone();
-                ops::spawn(job, move |e| {
-                    let _ = tx.send(Msg::Op(e));
-                });
-            }
-            None => {}
+        if let Some(tx) = &self.tx {
+            let tx = tx.clone();
+            ops::spawn(job, move |e| {
+                let _ = tx.send(Msg::Op(e));
+            });
         }
     }
 

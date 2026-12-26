@@ -549,6 +549,7 @@ fn tabs_orbit(ui: &mut Ui, fm: &Fm, r: R) {
 }
 
 // ── места ───────────────────────────────────────────────────────────────────
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn side_row(ui: &mut Ui, fm: &Fm, r: R, name: &str, sp: Special, active: bool, act: Act, translate: bool) {
     let t = ui.t;
     let hov = ui.hover(r);
@@ -1285,8 +1286,8 @@ pub(crate) fn menu(ui: &mut Ui, fm: &Fm, m: &Menu, w: i32, h: i32) {
             return;
         }
         let mut y = r.bottom() - menu_h(&m.items) + 4;
-        for j in 0..si {
-            y += if m.items[j].is_sep() { 9 } else { MROW };
+        for item in &m.items[..si] {
+            y += if item.is_sep() { 9 } else { MROW };
         }
         let sh = menu_h(&it.sub);
         let sw = menu_w(ui, &it.sub);

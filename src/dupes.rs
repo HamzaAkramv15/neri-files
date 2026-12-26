@@ -65,10 +65,13 @@ fn read_full(f: &mut std::fs::File, buf: &mut [u8]) -> Option<usize> {
     Some(got)
 }
 
+/// (path, mtime, (device, inode)) of one candidate
+type Cand = (PathBuf, i64, (u64, u64));
+
 /// группы одинаковых файлов: (размер, пути); внутри — старые первыми, группы — крупные первыми
 pub fn groups(dir: &Path, hidden: bool, stop: &AtomicBool) -> Vec<(u64, Vec<PathBuf>)> {
     use std::os::unix::fs::MetadataExt;
-    let mut by_size: HashMap<u64, Vec<(PathBuf, i64, (u64, u64))>> = HashMap::new();
+    let mut by_size: HashMap<u64, Vec<Cand>> = HashMap::new();
     let mut stack = vec![dir.to_path_buf()];
     let mut seen = 0usize;
     'walk: while let Some(d) = stack.pop() {
