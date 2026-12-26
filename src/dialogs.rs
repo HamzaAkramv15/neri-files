@@ -216,7 +216,11 @@ pub(crate) fn dialog(ui: &mut Ui, fm: &Fm, d: &Dlg, born: Instant, w: i32, h: i3
                 let col = if bad { t.warn } else if old[i] == new[i] { t.text_faint } else { t.text };
                 let a = ui.f.elide(PX, &old[i], colw);
                 raw(ui, PX, R::new(lx, y, colw, 18), &a, t.text_dim);
-                ui.cv.icon("right", lx + colw + 4, y + 2, 1, t.text_faint);
+                if crate::orbit::on() {
+                    crate::orbit::glyph(ui, "arrow-right", R::new(lx + colw + 2, y, 18, 18), 12, t.text_faint);
+                } else {
+                    ui.cv.icon("right", lx + colw + 4, y + 2, 1, t.text_faint);
+                }
                 let b = ui.f.elide(PX, &new[i], colw);
                 raw(ui, PX, R::new(lx + colw + 24, y, colw, 18), &b, col);
                 y += 19;

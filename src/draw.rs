@@ -400,7 +400,11 @@ pub(crate) fn path_bar(ui: &mut Ui, fm: &Fm, r: R) {
     ui.zone(r, Act::PathBar, Cur::Text);
     if v.trash || v.search.is_some() {
         let icon = if v.trash { "trash" } else { "search" };
-        ui.cv.icon(icon, r.x + 10, r.cy() - 7, 2, t.red);
+        if orbit::on() {
+            orbit::glyph(ui, icon, R::new(r.x + 10, r.y, 20, r.h), 14, orbit::tok(ui).roles.accent);
+        } else {
+            ui.cv.icon(icon, r.x + 10, r.cy() - 7, 2, t.red);
+        }
         ui.text_in(PX, R::new(r.x + 32, r.y, r.w - 40, r.h), &v.title(), t.text);
         return;
     }
@@ -926,7 +930,11 @@ pub(crate) fn info(ui: &mut Ui, fm: &Fm, r: R) {
                 y += 24;
                 let room = ((r.bottom() - y - 12) / 18).max(0) as usize;
                 for (name, dir) in s.top.iter().take(room.saturating_sub(1).min(14)) {
-                    ui.cv.icon(if *dir { "folder" } else { "copy" }, x, y + 2, 1, t.text_faint);
+                    if orbit::on() {
+                        orbit::glyph(ui, if *dir { "folder" } else { "file" }, R::new(x, y, 16, 18), 14, t.text_faint);
+                    } else {
+                        ui.cv.icon(if *dir { "folder" } else { "copy" }, x, y + 2, 1, t.text_faint);
+                    }
                     raw(ui, PX, R::new(x + 18, y, w - 18, 18), &if *dir { format!("{name}/") } else { name.clone() }, t.text_dim);
                     y += 18;
                 }

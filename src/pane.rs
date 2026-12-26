@@ -235,7 +235,14 @@ pub(crate) fn grid_item(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, r: R, sel: bool, c
             ui.cv.image(&img, tx, ty, if dim { 0.55 } else { 1.0 });
             ui.cv.outline(R::new(tx - 2, ty - 2, dw + 4, dh + 4), if sel { t.ember } else { t.border }, 1);
             if mime::kind(e.mime) == Kind::Video {
-                ui.cv.icon("play", tx + dw / 2 - 7, ty + dh / 2 - 7, 2, C(0xffffffff).fade(0.9));
+                if crate::orbit::on() {
+                    // a round badge with the line triangle: the same play glyph as the player's bar
+                    let d = R::new(tx + (dw - 28) / 2, ty + (dh - 28) / 2, 28, 28);
+                    ui.cv.rounded(d, 14, C(0xff000000).alpha(0.5));
+                    crate::orbit::glyph(ui, "play", d, 16, C(0xffffffff).fade(0.95));
+                } else {
+                    ui.cv.icon("play", tx + dw / 2 - 7, ty + dh / 2 - 7, 2, C(0xffffffff).fade(0.9));
+                }
             }
         }
         None => {
@@ -327,7 +334,11 @@ pub(crate) fn list_head(ui: &mut Ui, fm: &Fm, r: R) {
         let lw = if right { ui.text_right(PX, R::new(cr.x, cr.y, cr.w - 22, cr.h), label, c) } else { ui.text_in(PX, R::new(cr.x + 4, cr.y, cr.w - 20, cr.h), label, c) };
         if sort == s {
             let ax = if right { cr.right() - 18 } else { cr.x + 10 + lw };
-            ui.cv.icon(if fm.cfg.desc { "down" } else { "up" }, ax, cr.cy() - 4, 1, t.red);
+            if crate::orbit::on() {
+                crate::orbit::glyph(ui, if fm.cfg.desc { "arrow-down" } else { "arrow-up" }, R::new(ax - 2, cr.y, 14, cr.h), 12, crate::orbit::tok(ui).roles.accent);
+            } else {
+                ui.cv.icon(if fm.cfg.desc { "down" } else { "up" }, ax, cr.cy() - 4, 1, t.red);
+            }
         }
         ui.zone(cr, Act::ColSort(s), Cur::Pointer);
     }
