@@ -103,6 +103,7 @@ const DRIVE: [&str; 16] = [
 ];
 
 const USB: [&str; 16] = [
+    "................",
     "....OOOOOOOO....",
     "....OPPPPPPO....",
     "....OPFPPFPO....",
@@ -117,7 +118,6 @@ const USB: [&str; 16] = [
     "...OAAAAAAAAO...",
     "...ODDDDDDDDO...",
     "....OOOOOOOO....",
-    "................",
     "................",
 ];
 
