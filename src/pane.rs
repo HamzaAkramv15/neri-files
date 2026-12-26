@@ -354,6 +354,12 @@ pub fn list_cols(r: R) -> Cols {
 fn tag_dot(ui: &mut Ui, fm: &Fm, e: &fsx::Entry, x: i32, y: i32) {
     let Some(n) = fm.tags.get(&e.path) else { return };
     let c = crate::tags::COLORS[(n as usize - 1).min(crate::tags::COLORS.len() - 1)];
+    if crate::orbit::on() {
+        // a round dot with a ring in the window colour (the shape module draws both from one distance, so it is a true circle)
+        ui.cv.rounded(R::new(x - 1, y - 1, 10, 10), 5, ui.t.bg);
+        ui.cv.rounded(R::new(x, y, 8, 8), 4, C(0xff00_0000 | c));
+        return;
+    }
     ui.cv.fill(R::new(x - 1, y - 1, 10, 10), ui.t.bg);
     ui.cv.fill(R::new(x, y, 8, 8), C(0xff00_0000 | c));
 }

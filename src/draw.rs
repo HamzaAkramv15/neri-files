@@ -304,9 +304,9 @@ pub(crate) fn toolbar(ui: &mut Ui, fm: &Fm, r: R) {
     if ob {
         // the list glyph: three rounded bars with dots, centred in the 32 px button by the shared helper
         let ink = if grid_sel { t.text_dim } else { orbit::tok(ui).roles.accent };
-        let g = 16;
+        let g = 14; // the keyline of the neighbouring glyphs (menu, grid): 14 px of ink in the 16 box
         let cell = R::new(list_x, by, bs, bs);
-        let (gx, gy) = (cell.x + neri_px::vicon::centre(bs, g), cell.y + neri_px::vicon::centre(bs, g));
+        let (gx, gy) = (cell.x + neri_px::vicon::centre(bs, g), cell.y + neri_px::vicon::centre(bs, 16));
         for k in 0..3 {
             let yy = gy + 2 + k * 5;
             ui.cv.rounded(R::new(gx, yy, 2, 2), 1, ink);
