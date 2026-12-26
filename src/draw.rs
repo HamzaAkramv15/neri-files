@@ -304,9 +304,9 @@ pub(crate) fn toolbar(ui: &mut Ui, fm: &Fm, r: R) {
     if ob {
         // the list glyph: three rounded bars with dots, centred in the 32 px button by the shared helper
         let ink = if grid_sel { t.text_dim } else { orbit::tok(ui).roles.accent };
-        let g = 16;
+        let g = 14; // the keyline of the neighbouring glyphs (menu, grid): 14 px of ink in the 16 box
         let cell = R::new(list_x, by, bs, bs);
-        let (gx, gy) = (cell.x + neri_px::vicon::centre(bs, g), cell.y + neri_px::vicon::centre(bs, g));
+        let (gx, gy) = (cell.x + neri_px::vicon::centre(bs, g), cell.y + neri_px::vicon::centre(bs, 16));
         for k in 0..3 {
             let yy = gy + 2 + k * 5;
             ui.cv.rounded(R::new(gx, yy, 2, 2), 1, ink);
@@ -400,7 +400,11 @@ pub(crate) fn path_bar(ui: &mut Ui, fm: &Fm, r: R) {
     ui.zone(r, Act::PathBar, Cur::Text);
     if v.trash || v.search.is_some() {
         let icon = if v.trash { "trash" } else { "search" };
-        ui.cv.icon(icon, r.x + 10, r.cy() - 7, 2, t.red);
+        if orbit::on() {
+            orbit::glyph(ui, icon, R::new(r.x + 10, r.y, 20, r.h), 14, orbit::tok(ui).roles.accent);
+        } else {
+            ui.cv.icon(icon, r.x + 10, r.cy() - 7, 2, t.red);
+        }
         ui.text_in(PX, R::new(r.x + 32, r.y, r.w - 40, r.h), &v.title(), t.text);
         return;
     }
@@ -595,7 +599,11 @@ pub(crate) fn side_row(ui: &mut Ui, fm: &Fm, r: R, name: &str, sp: Special, acti
 /// заголовок группы без сворачивания (окно настроек)
 pub(crate) fn heading(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str) {
     let t = ui.t;
-    ui.cv.fill(R::new(x, y + 7, 4, 4), t.red);
+    if orbit::on() {
+        ui.cv.rounded(R::new(x, y + 7, 4, 4), 2, orbit::tok(ui).roles.accent);
+    } else {
+        ui.cv.fill(R::new(x, y + 7, 4, 4), t.red);
+    }
     ui.text_in(PX, R::new(x + 10, y, w - 10, 18), s, t.text_faint);
 }
 
@@ -922,7 +930,11 @@ pub(crate) fn info(ui: &mut Ui, fm: &Fm, r: R) {
                 y += 24;
                 let room = ((r.bottom() - y - 12) / 18).max(0) as usize;
                 for (name, dir) in s.top.iter().take(room.saturating_sub(1).min(14)) {
-                    ui.cv.icon(if *dir { "folder" } else { "copy" }, x, y + 2, 1, t.text_faint);
+                    if orbit::on() {
+                        orbit::glyph(ui, if *dir { "folder" } else { "file" }, R::new(x, y, 16, 18), 14, t.text_faint);
+                    } else {
+                        ui.cv.icon(if *dir { "folder" } else { "copy" }, x, y + 2, 1, t.text_faint);
+                    }
                     raw(ui, PX, R::new(x + 18, y, w - 18, 18), &if *dir { format!("{name}/") } else { name.clone() }, t.text_dim);
                     y += 18;
                 }

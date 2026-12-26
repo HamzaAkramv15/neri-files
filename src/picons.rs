@@ -9,8 +9,8 @@ use crate::theme::Theme;
 
 const FOLDER: [&str; 16] = [
     "................",
-    "................",
     ".OOOOO..........",
+    "ODDDDDO.........",
     "ODDDDDO.........",
     "ODDDDDDOOOOOOOO.",
     "OEEEEEEEEEEEEEEO",
@@ -27,22 +27,22 @@ const FOLDER: [&str; 16] = [
 ];
 
 const PAGE: [&str; 16] = [
-    "..OOOOOOOOO.....",
-    "..OPPPPPPPOO....",
-    "..OPPPPPPPOFO...",
-    "..OPPPPPPPOFFO..",
-    "..OPPPPPPPOOOOO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OPPPPPPPPPPPO.",
-    "..OFFFFFFFFFFFO.",
-    "..OOOOOOOOOOOOO.",
+    ".OOOOOOOOOO.....",
+    ".OPPPPPPPPOO....",
+    ".OPPPPPPPPOFO...",
+    ".OPPPPPPPPOFFO..",
+    ".OPPPPPPPPOOOOO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OPPPPPPPPPPPPO.",
+    ".OFFFFFFFFFFFFO.",
+    ".OOOOOOOOOOOOOO.",
 ];
 
 const TRASH: [&str; 16] = [
@@ -65,13 +65,13 @@ const TRASH: [&str; 16] = [
 ];
 
 const TRASH_FULL: [&str; 16] = [
+    "................",
     "....PP..FP......",
     "...PFP.PPF.P....",
     ".OOOOOOOOOOOOOO.",
     ".OEEEEEEEEEEEEO.",
     ".OOOOOOOOOOOOOO.",
     "..OAAAAAAAAAAO..",
-    "..OADAADAADAAO..",
     "..OADAADAADAAO..",
     "..OADAADAADAAO..",
     "..OADAADAADAAO..",
@@ -87,12 +87,12 @@ const DRIVE: [&str; 16] = [
     "................",
     "................",
     "................",
-    "................",
     ".OOOOOOOOOOOOOO.",
     "OPPPPPPPPPPPPPPO",
     "OPPPPPPPPPPPPPPO",
     "OPPPPPPPPPPPPPPO",
-    "OOOOOOOOOOOOOOOO",
+    "OPPPPPPPPPPPPPPO",
+    "OOOOO......OOOOO",
     "OFFFFFFFFFFFFFFO",
     "OFFFFFFFFFFAAFFO",
     "OFFFFFFFFFFFFFFO",
@@ -103,6 +103,7 @@ const DRIVE: [&str; 16] = [
 ];
 
 const USB: [&str; 16] = [
+    "................",
     "....OOOOOOOO....",
     "....OPPPPPPO....",
     "....OPFPPFPO....",
@@ -118,17 +119,16 @@ const USB: [&str; 16] = [
     "...ODDDDDDDDO...",
     "....OOOOOOOO....",
     "................",
-    "................",
 ];
 
 const PHONE: [&str; 16] = [
+    "................",
     "....OOOOOOOO....",
     "...OPPPPPPPPO...",
     "...OPPOOOOPPO...",
     "...OAAAAAAAAO...",
     "...OAEEEEEEAO...",
     "...OAEAAAAAAO...",
-    "...OAAAAAAAAO...",
     "...OAAAAAAAAO...",
     "...OAAAAAAAAO...",
     "...OAAAAAAAAO...",
@@ -143,9 +143,9 @@ const PHONE: [&str; 16] = [
 const CAMERA: [&str; 16] = [
     "................",
     "................",
-    "................",
-    ".....OOOOO......",
-    "....OPPPPPO.....",
+    ".....OOOOOO.....",
+    "....OPPPPPPO....",
+    "....OPPPPPPO....",
     ".OOOOOOOOOOOOOO.",
     "OPPPPPOOOOPPEEPO",
     "OPPPPOAAAAOPPPPO",
@@ -167,14 +167,14 @@ const NET: [&str; 16] = [
     "..OPAEEAAAAAPO..",
     "..OPAAAAAAAAPO..",
     "..OPAAAAAAAAPO..",
+    "..OPAAAAAAAAPO..",
     "..OPPPPPPPPPPO..",
     "..OOOOOOOOOOOO..",
     ".......OO.......",
     ".......OO.......",
-    "OOOOOOOOOOOOOOOO",
-    "OFFFO.......OFFO",
-    "OOOOO.......OOOO",
-    "................",
+    "OOOOO......OOOOO",
+    "OFFFO......OFFFO",
+    "OOOOO......OOOOO",
     "................",
 ];
 
@@ -242,12 +242,34 @@ fn bitmap(cv: &mut Canvas, rows: &[&str; 16], x: i32, y: i32, u: i32, pal: &dyn 
     }
 }
 
-fn glyph_at(cv: &mut Canvas, name: &str, x: i32, y: i32, u: i32, c: C) {
+/// the ink box of a 7x7 glyph: (first column, first row, width, height) in cells
+fn ink_box(rows: &[&str; 7]) -> (i32, i32, i32, i32) {
+    let (mut x0, mut y0, mut x1, mut y1) = (7, 7, -1, -1);
+    for (j, row) in rows.iter().enumerate() {
+        for (i, ch) in row.bytes().enumerate() {
+            if ch == b'#' {
+                (x0, y0, x1, y1) = (x0.min(i as i32), y0.min(j as i32), x1.max(i as i32), y1.max(j as i32));
+            }
+        }
+    }
+    (x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+}
+
+/// where the top left cell of a glyph goes so that its ink is centred on (cx2, cy2) / 2 cells (rounded to a pixel: at most half a pixel off)
+fn glyph_origin(rows: &[&str; 7], u: i32, cx2: i32, cy2: i32) -> (i32, i32) {
+    let (ix, iy, iw, ih) = ink_box(rows);
+    ((cx2 * u - iw * u) / 2 - ix * u, (cy2 * u - ih * u) / 2 - iy * u)
+}
+
+/// a glyph whose INK is centred on (cx2, cy2), both in cells of the 16 grid times two (so half cells can be asked for)
+fn glyph_at(cv: &mut Canvas, name: &str, (x, y): (i32, i32), u: i32, (cx2, cy2): (i32, i32), c: C) {
     if let Some(rows) = glyph(name) {
+        let (gx, gy) = glyph_origin(rows, u, cx2, cy2);
+        let (gx, gy) = (x + gx, y + gy);
         for (j, row) in rows.iter().enumerate() {
             for (i, ch) in row.bytes().enumerate() {
                 if ch == b'#' {
-                    cv.fill(R::new(x + i as i32 * u, y + j as i32 * u, u, u), c);
+                    cv.fill(R::new(gx + i as i32 * u, gy + j as i32 * u, u, u), c);
                 }
             }
         }
@@ -404,10 +426,8 @@ pub fn draw(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i32,
     };
     bitmap(cv, rows, x, y, u, &pal);
     if !g.is_empty() {
-        let (gx, gy) = if std::ptr::eq(rows, &FOLDER) { (x + 9 * u / 2 - u / 2 + u / 2, y + 7 * u) } else { (x + 5 * u, y + 6 * u) };
-        // глиф 7 клеток: на 16-клеточной папке — ровно по центру тела
-        let gx = if std::ptr::eq(rows, &FOLDER) { x + (16 * u - 7 * u) / 2 } else { gx };
-        glyph_at(cv, g, gx, gy, u, gc.fade(k));
+        // the glyph sits in the middle of the box across, and in the middle of the body below the lid (rows 6..13) down
+        glyph_at(cv, g, (x, y), u, (16, 19), gc.fade(k));
     }
     if lk.link {
         // стрелка ссылки: тёмная плашка 6×6 в левом нижнем углу
@@ -473,4 +493,74 @@ fn orbit_icon(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i3
         crate::orbit::glyph_on(cv, &k, "arrow-right", br, (b - 4) / 2 * 2, k.roles.accent);
     }
     cv.opacity = was;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SETS: [(&str, &[&str; 16]); 9] = [("FOLDER", &FOLDER), ("PAGE", &PAGE), ("TRASH", &TRASH), ("TRASH_FULL", &TRASH_FULL), ("DRIVE", &DRIVE), ("USB", &USB), ("PHONE", &PHONE), ("CAMERA", &CAMERA), ("NET", &NET)];
+
+    fn ink(rows: &[&str; 16]) -> (usize, usize, usize, usize) {
+        let (mut x0, mut y0, mut x1, mut y1) = (16, 16, 0, 0);
+        for (j, r) in rows.iter().enumerate() {
+            for (i, c) in r.bytes().enumerate() {
+                if c != b'.' {
+                    (x0, y0, x1, y1) = (x0.min(i), y0.min(j), x1.max(i + 1), y1.max(j + 1));
+                }
+            }
+        }
+        (x0, y0, x1, y1)
+    }
+
+    #[test]
+    fn every_bitmap_is_16_by_16() {
+        for (n, rows) in SETS {
+            assert!(rows.iter().all(|r| r.len() == 16), "{n}");
+        }
+    }
+
+    #[test]
+    fn every_bitmap_ink_is_centred_in_the_box() {
+        for (n, rows) in SETS {
+            let (x0, y0, x1, y1) = ink(rows);
+            assert_eq!(x0 + x1, 16, "{n}: ink columns {x0}..{x1} are off the centre");
+            assert_eq!(y0 + y1, 16, "{n}: ink rows {y0}..{y1} are off the centre");
+        }
+    }
+
+    #[test]
+    fn bitmaps_that_are_symmetric_by_design_are_mirror_images() {
+        for (n, rows) in SETS {
+            if !["TRASH", "DRIVE", "USB", "PHONE", "NET"].contains(&n) {
+                continue;
+            }
+            for (j, r) in rows.iter().enumerate() {
+                let sil: Vec<bool> = r.bytes().map(|c| c != b'.').collect();
+                let mirror: Vec<bool> = sil.iter().rev().copied().collect();
+                assert_eq!(sil, mirror, "{n} row {j}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_page_sits_inside_the_grid_with_even_margins() {
+        let (x0, _, x1, _) = ink(&PAGE);
+        assert_eq!((x0, 16 - x1), (1, 1));
+        assert_eq!((x1 - x0) % 2, 0, "an even width centres on the 16 grid");
+    }
+
+    #[test]
+    fn glyphs_are_centred_by_their_ink_at_every_scale() {
+        for name in ["lines", "code", "zip", "term", "font", "disc", "box", "globe", "pdf", "house", "screen", "film", "star", "root", "image", "music", "down"] {
+            let rows = glyph(name).unwrap_or_else(|| panic!("{name}"));
+            let (ix, iy, iw, ih) = ink_box(rows);
+            for u in 1..=6 {
+                let (gx, gy) = glyph_origin(rows, u, 16, 19);
+                let (cx2, cy2) = (2 * (gx + ix * u) + iw * u, 2 * (gy + iy * u) + ih * u);
+                assert!((cx2 - 16 * u).abs() <= 1, "{name} x at {u}x: {cx2}");
+                assert!((cy2 - 19 * u).abs() <= 1, "{name} y at {u}x: {cy2}");
+            }
+        }
+    }
 }
