@@ -80,7 +80,7 @@ pub fn parse(xml: &str) -> Vec<(PathBuf, i64)> {
             None => v.push((path, t)),
         }
     }
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|a| std::cmp::Reverse(a.1));
     v
 }
 

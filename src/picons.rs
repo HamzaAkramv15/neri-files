@@ -364,6 +364,7 @@ pub struct Look {
 }
 
 /// значок размера 16·u в (x, y)
+#[allow(clippy::too_many_arguments)]
 pub fn draw(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i32, u: i32, lk: Look) {
     let u = u.max(1);
     if crate::orbit::on() {

@@ -13,6 +13,9 @@ use smithay_client_toolkit::{
     shm::slot::SlotPool,
 };
 use std::path::PathBuf;
+
+/// where a drop lands: the folder, and when it is a pane's row, (pane, row)
+type DropTarget = (PathBuf, Option<(usize, Option<usize>)>);
 use std::time::{Duration, Instant};
 use wayland_client::protocol::{wl_data_device_manager::DndAction, wl_shm};
 
@@ -425,8 +428,8 @@ impl App {
         // боковая панель длиннее окна — листается колесом
         let l = draw::lay(&self.fm, self.w, self.h);
         if let Some(sr) = l.side.filter(|r| r.contains(x, y)) {
-            let max = (self.fm.side_h.get() - sr.h).max(0);
-            self.fm.side_scroll = (self.fm.side_scroll + px(40.0) as i32).clamp(0, max);
+            let cur = draw::side_off(&self.fm, sr.h);
+            self.fm.side_scroll = draw::clamp_side(cur + px(40.0) as i32, self.fm.side_h.get(), sr.h);
             return;
         }
         let Some(pi) = self.pane_at(x, y) else { return };
@@ -657,7 +660,7 @@ impl App {
     }
 
     /// что под точкой (x, y) годится целью для броска: папка-элемент, место, сама панель
-    pub(crate) fn drop_target(&self, x: f64, y: f64) -> Option<(PathBuf, Option<(usize, Option<usize>)>)> {
+    pub(crate) fn drop_target(&self, x: f64, y: f64) -> Option<DropTarget> {
         let z = self.zone_at(x, y)?;
         match z.act {
             Act::Item(p, i) => {
