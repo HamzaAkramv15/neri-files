@@ -262,7 +262,7 @@ fn glyph_origin(rows: &[&str; 7], u: i32, cx2: i32, cy2: i32) -> (i32, i32) {
 }
 
 /// a glyph whose INK is centred on (cx2, cy2), both in cells of the 16 grid times two (so half cells can be asked for)
-fn glyph_at(cv: &mut Canvas, name: &str, x: i32, y: i32, u: i32, cx2: i32, cy2: i32, c: C) {
+fn glyph_at(cv: &mut Canvas, name: &str, (x, y): (i32, i32), u: i32, (cx2, cy2): (i32, i32), c: C) {
     if let Some(rows) = glyph(name) {
         let (gx, gy) = glyph_origin(rows, u, cx2, cy2);
         let (gx, gy) = (x + gx, y + gy);
@@ -427,7 +427,7 @@ pub fn draw(cv: &mut Canvas, t: &Theme, kind: Kind, sp: Special, x: i32, y: i32,
     bitmap(cv, rows, x, y, u, &pal);
     if !g.is_empty() {
         // the glyph sits in the middle of the box across, and in the middle of the body below the lid (rows 6..13) down
-        glyph_at(cv, g, x, y, u, 16, 19, gc.fade(k));
+        glyph_at(cv, g, (x, y), u, (16, 19), gc.fade(k));
     }
     if lk.link {
         // стрелка ссылки: тёмная плашка 6×6 в левом нижнем углу

@@ -119,7 +119,11 @@ pub(crate) fn dialog(ui: &mut Ui, fm: &Fm, d: &Dlg, born: Instant, w: i32, h: i3
             ui.text_in(PX, R::new(lx, y, r.w - 32, 18), "smb · sftp · ftp · davs · nfs · домен — ДОМЕН\\логин", t.text_faint);
             y += 24;
             if let Some(q) = question {
-                ui.cv.fill(R::new(lx, y + 6, 6, 6), t.warn);
+                if crate::orbit::on() {
+                    ui.cv.rounded(R::new(lx, y + 6, 6, 6), 3, t.warn);
+                } else {
+                    ui.cv.fill(R::new(lx, y + 6, 6, 6), t.warn);
+                }
                 raw(ui, PX, R::new(lx + 14, y, r.w - 46, 18), q, t.warn);
                 ui.text_in(PX, R::new(lx + 14, y + 20, r.w - 46, 18), "сервер просит подтверждения: подключиться всё равно?", t.text_dim);
             }
@@ -154,15 +158,26 @@ pub(crate) fn dialog(ui: &mut Ui, fm: &Fm, d: &Dlg, born: Instant, w: i32, h: i3
                 if hov {
                     ui.cv.fill(row, t.surface_hi.alpha(0.6));
                 }
-                ui.cv.icon(if *is_dir { "folder" } else { "copy" }, row.x + 4, row.y + 5, 1, t.text_faint);
+                // the file's own icon (16 px, the one the grid shows) in the middle of the row
+                let kind = if *is_dir { mime::Kind::Dir } else { mime::kind(mime::guess(name, std::path::Path::new(name), 0o644)) };
+                picons::draw(&mut ui.cv, &t, kind, Special::None, row.x + 4, row.y + (row.h - 16) / 2, 1, picons::Look { dim: false, link: false, selected: false });
                 let nw = 200;
                 let nm = ui.f.elide(PX, name, nw);
                 raw(ui, PX, R::new(row.x + 24, row.y + 4, nw, 18), &nm, t.text);
                 let bx = row.x + 24 + nw + 8;
                 let bw = iw - 24 - nw - 8 - 86;
-                ui.cv.fill(R::new(bx, row.y + 9, bw, 8), t.surface.lerp(t.border, 0.4));
                 let fill = (bw as f32 * crate::storage::share(*size, max)).round() as i32;
-                ui.cv.fill(R::new(bx, row.y + 9, fill.max(if *size > 0 { 2 } else { 0 }), 8), if *is_dir { t.red } else { t.ember });
+                let bar_c = if *is_dir { t.red } else { t.ember };
+                if crate::orbit::on() {
+                    // capsule track and fill (a fill shorter than its height would not be round: at least 8 px)
+                    ui.cv.rounded(R::new(bx, row.y + 9, bw, 8), 4, t.surface.lerp(t.border, 0.4));
+                    if *size > 0 {
+                        ui.cv.rounded(R::new(bx, row.y + 9, fill.max(8), 8), 4, bar_c);
+                    }
+                } else {
+                    ui.cv.fill(R::new(bx, row.y + 9, bw, 8), t.surface.lerp(t.border, 0.4));
+                    ui.cv.fill(R::new(bx, row.y + 9, fill.max(if *size > 0 { 2 } else { 0 }), 8), bar_c);
+                }
                 ui.cv.text_right(ui.f, PX, R::new(row.right() - 80, row.y + 4, 76, 18), &crate::fsx::human(*size), t.text_dim);
                 ui.zone(row, Act::StorageGo(i), Cur::Pointer);
                 y += 28;
@@ -401,9 +416,20 @@ pub(crate) fn props(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, paths: 
                 let on = e.mode & bit != 0;
                 let b = R::new(x + 112 + ci as i32 * 92, y + 3, 16, 16);
                 let hov = ui.hover(b.inset(-3));
-                ui.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
-                if on {
-                    ui.cv.fill(R::new(b.x + 4, b.y + 4, 8, 8), t.ember);
+                if crate::orbit::on() {
+                    // the check box of the menus: a rounded square, the accent with a tick when set, a rim when not
+                    let k = crate::orbit::tok(ui);
+                    if on {
+                        ui.cv.rounded(b, 4, k.roles.accent);
+                        crate::orbit::glyph_fill(ui, "check", b, 12, k.on_accent);
+                    } else {
+                        ui.cv.round_outline(b, 4, if hov { k.border.glass_hover } else { k.border.glass });
+                    }
+                } else {
+                    ui.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
+                    if on {
+                        ui.cv.fill(R::new(b.x + 4, b.y + 4, 8, 8), t.ember);
+                    }
                 }
                 ui.zone(R::new(b.x - 3, b.y - 3, 22, 22), Act::DlgBit(bit), Cur::Pointer);
             }

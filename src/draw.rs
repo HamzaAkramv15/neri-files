@@ -595,7 +595,11 @@ pub(crate) fn side_row(ui: &mut Ui, fm: &Fm, r: R, name: &str, sp: Special, acti
 /// заголовок группы без сворачивания (окно настроек)
 pub(crate) fn heading(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str) {
     let t = ui.t;
-    ui.cv.fill(R::new(x, y + 7, 4, 4), t.red);
+    if orbit::on() {
+        ui.cv.rounded(R::new(x, y + 7, 4, 4), 2, orbit::tok(ui).roles.accent);
+    } else {
+        ui.cv.fill(R::new(x, y + 7, 4, 4), t.red);
+    }
     ui.text_in(PX, R::new(x + 10, y, w - 10, 18), s, t.text_faint);
 }
 
