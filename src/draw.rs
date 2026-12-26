@@ -649,7 +649,18 @@ pub(crate) fn side_slot(fm: &Fm, top: i32, py: f64) -> usize {
 
 /// верх первой строки мест (с учётом прокрутки): по нему и рисуем, и ловим перетаскивание
 pub(crate) fn side_top(fm: &Fm, r: R) -> i32 {
-    r.y + 10 + if orbit::on() { 24 } else { 22 } - fm.side_scroll
+    r.y + 10 + if orbit::on() { 24 } else { 22 } - side_off(fm, r.h)
+}
+
+/// how far the sidebar is scrolled now: the stored offset, held inside what the last drawing found (a section that was folded shortens the list
+/// and left the offset past the end: an empty panel)
+pub(crate) fn side_off(fm: &Fm, view_h: i32) -> i32 {
+    clamp_side(fm.side_scroll, fm.side_h.get(), view_h)
+}
+
+/// `off` moved by `delta` or just held, inside 0..=(content - view)
+pub(crate) fn clamp_side(off: i32, content_h: i32, view_h: i32) -> i32 {
+    off.clamp(0, (content_h - view_h).max(0))
 }
 
 pub(crate) fn sidebar(ui: &mut Ui, fm: &Fm, r: R) {
@@ -666,7 +677,7 @@ pub(crate) fn sidebar(ui: &mut Ui, fm: &Fm, r: R) {
     let rh = side_rh();
     ui.cv.push_clip(r);
     let open = |k: &str| !fm.cfg.collapsed.iter().any(|c| c == k);
-    let mut y = section(ui, x, r.y + 10 - fm.side_scroll, w, "места", "places", open("places"));
+    let mut y = section(ui, x, r.y + 10 - side_off(fm, r.h), w, "места", "places", open("places"));
     if open("places") {
         let top = y;
         for (i, p) in fm.side.iter().enumerate() {
@@ -732,13 +743,16 @@ pub(crate) fn sidebar(ui: &mut Ui, fm: &Fm, r: R) {
         }
     }
     // высота содержимого — для прокрутки колесом; полоса справа, если не влезло
-    let full = y + fm.side_scroll + 10 - r.y;
+    let off = side_off(fm, r.h);
+    let full = y + off + 10 - r.y;
     fm.side_h.set(full);
     if full > r.h {
         let th = (r.h * r.h / full).max(16);
-        let ty = r.y + (r.h - th) * fm.side_scroll / (full - r.h).max(1);
+        let ty = r.y + (r.h - th) * off / (full - r.h).max(1);
         if ob {
-            ui.cv.rounded(R::new(r.right() - 6, ty, 2, th), 1, t.text_faint.alpha(0.35));
+            // a track and a thumb inside the card, wide enough to see and to aim at
+            ui.cv.rounded(R::new(r.right() - 9, r.y + 4, 4, r.h - 8), 2, t.text_faint.alpha(0.10));
+            ui.cv.rounded(R::new(r.right() - 9, ty.clamp(r.y + 4, r.bottom() - 4 - th), 4, th.min(r.h - 8)), 2, t.text_faint.alpha(0.55));
         } else {
             ui.cv.fill(R::new(r.right() - 4, ty, 2, th), t.border);
         }
@@ -1309,5 +1323,21 @@ pub(crate) fn menu(ui: &mut Ui, fm: &Fm, m: &Menu, w: i32, h: i32) {
             ui.cv.dissolve_rect(R::new(sr.x, sr.y, sr.w + 4, sr.h + 4), k, 2);
             ui.anim = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod side_tests {
+    use super::*;
+
+    #[test]
+    fn the_sidebar_offset_stays_inside_the_content() {
+        // content 900 tall in a 600 view: 0..=300
+        assert_eq!(clamp_side(-40, 900, 600), 0);
+        assert_eq!(clamp_side(120, 900, 600), 120);
+        assert_eq!(clamp_side(999, 900, 600), 300);
+        // it all fits (or was folded shorter): no offset, never negative
+        assert_eq!(clamp_side(80, 500, 600), 0);
+        assert_eq!(clamp_side(80, 0, 600), 0);
     }
 }

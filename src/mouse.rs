@@ -428,8 +428,8 @@ impl App {
         // боковая панель длиннее окна — листается колесом
         let l = draw::lay(&self.fm, self.w, self.h);
         if let Some(sr) = l.side.filter(|r| r.contains(x, y)) {
-            let max = (self.fm.side_h.get() - sr.h).max(0);
-            self.fm.side_scroll = (self.fm.side_scroll + px(40.0) as i32).clamp(0, max);
+            let cur = draw::side_off(&self.fm, sr.h);
+            self.fm.side_scroll = draw::clamp_side(cur + px(40.0) as i32, self.fm.side_h.get(), sr.h);
             return;
         }
         let Some(pi) = self.pane_at(x, y) else { return };

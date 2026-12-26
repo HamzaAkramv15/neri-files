@@ -402,9 +402,21 @@ pub(crate) fn props(ui: &mut Ui, fm: &Fm, born: Instant, w: i32, h: i32, paths: 
                 let on = e.mode & bit != 0;
                 let b = R::new(x + 112 + ci as i32 * 92, y + 3, 16, 16);
                 let hov = ui.hover(b.inset(-3));
-                ui.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
-                if on {
-                    ui.cv.fill(R::new(b.x + 4, b.y + 4, 8, 8), t.ember);
+                if crate::orbit::on() {
+                    // the same box and check glyph as a checked menu row (draw.rs): accent fill with the mark on it, or an outline
+                    let k = crate::orbit::tok(ui);
+                    if on {
+                        ui.cv.rounded(b, 4, k.roles.accent);
+                        crate::orbit::glyph_fill(ui, "check", b, 12, k.on_accent);
+                    } else {
+                        ui.cv.rounded(b, 4, if hov { k.roles.accent.alpha(0.18) } else { k.roles.surface });
+                        ui.cv.round_outline(b, 4, if hov { k.roles.accent } else { k.border.glass });
+                    }
+                } else {
+                    ui.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
+                    if on {
+                        ui.cv.fill(R::new(b.x + 4, b.y + 4, 8, 8), t.ember);
+                    }
                 }
                 ui.zone(R::new(b.x - 3, b.y - 3, 22, 22), Act::DlgBit(bit), Cur::Pointer);
             }
